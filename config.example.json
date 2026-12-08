@@ -6,6 +6,10 @@
   "retention_days": 30,
   "concurrency": 5,
   "timeout_sec": 120,
+  "retry": {
+    "max_attempts": 5,
+    "interval_minutes": 60
+  },
   "schedule": {
     "times": [
       "03:00",

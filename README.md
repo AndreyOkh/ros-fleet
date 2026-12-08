@@ -165,6 +165,10 @@ services:
   "retention_days": 30,
   "concurrency": 5,
   "timeout_sec": 120,
+  "retry": {
+    "max_attempts": 5,
+    "interval_minutes": 60
+  },
   "schedule": {
     "times": [
       "03:00",
@@ -245,6 +249,8 @@ services:
 | `retention_days` | int | `30` | Срок хранения бинарных бэкапов в днях (0 = отключено) |
 | `concurrency` | int | `5` | Пул параллельных SSH-подключений |
 | `timeout_sec` | int | `120` | Таймаут одной операции с роутером в секундах |
+| `retry.max_attempts` | int | `5` | Количество периодических повторных попыток бэкапа при ошибке (`0` = отключено) |
+| `retry.interval_minutes` | int | `60` | Интервал между повторными попытками в минутах |
 | `schedule.times` | []string | `["03:00"]` | Время суток для запуска бэкапов в формате `HH:MM` |
 | `schedule.timezone` | string | `Local` | Часовой пояс планировщика (напр. `"Europe/Moscow"`, `"UTC"`) |
 | `defaults.*` | object | — | Глобальные настройки авторизации и бэкапа по умолчанию |

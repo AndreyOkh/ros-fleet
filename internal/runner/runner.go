@@ -25,22 +25,31 @@ type Runner struct {
 	notifier  *notifier.TelegramNotifier
 	stateMgr  *state.StateManager
 	gitRepo   *gitrepo.GitRepository
-	logger    *slog.Logger
-	mu        sync.Mutex
-	isRunning atomic.Bool
+	logger                *slog.Logger
+	mu                    sync.Mutex
+	isRunning             atomic.Bool
+	retryMu               sync.Mutex
+	retryQueue            map[string]*retryEntry
+	retryWakeCh           chan struct{}
+	backupFn              func(ctx context.Context, eff config.EffectiveRouterConfig, cfg config.Config) notifier.RouterReport
+	retryIntervalOverride time.Duration // test-only override when > 0
 }
 
 // New creates a new Runner instance.
 func New(cfgMgr *config.Manager, stateMgr *state.StateManager, logger *slog.Logger) *Runner {
 	cfg := cfgMgr.Get()
-	return &Runner{
-		cfgMgr:   cfgMgr,
-		storage:  storage.New(cfg.BinaryBackupDir, cfg.ExportDir),
-		notifier: notifier.NewTelegramNotifier(cfg.Telegram, logger),
-		stateMgr: stateMgr,
-		gitRepo:  gitrepo.New(cfg.ExportDir, cfg.Git, logger),
-		logger:   logger.With(slog.String("component", "runner")),
+	r := &Runner{
+		cfgMgr:      cfgMgr,
+		storage:     storage.New(cfg.BinaryBackupDir, cfg.ExportDir),
+		notifier:    notifier.NewTelegramNotifier(cfg.Telegram, logger),
+		stateMgr:    stateMgr,
+		gitRepo:     gitrepo.New(cfg.ExportDir, cfg.Git, logger),
+		logger:      logger.With(slog.String("component", "runner")),
+		retryQueue:  make(map[string]*retryEntry),
+		retryWakeCh: make(chan struct{}, 1),
 	}
+	r.backupFn = r.backupRouter
+	return r
 }
 
 // IsRunning returns true if a bulk backup run is currently in progress.
@@ -170,7 +179,7 @@ func (r *Runner) Run(ctx context.Context) (notifier.SummaryReport, error) {
 				wg.Done()
 			}()
 
-			rep := r.backupRouter(ctx, eff, cfg)
+			rep := r.backupFn(ctx, eff, cfg)
 
 			reportsMu.Lock()
 			reports = append(reports, rep)
@@ -179,6 +188,16 @@ func (r *Runner) Run(ctx context.Context) (notifier.SummaryReport, error) {
 	}
 
 	wg.Wait()
+
+	if ctx.Err() == nil {
+		for _, rep := range reports {
+			if rep.Success {
+				r.clearRetry(rep.Name)
+			} else {
+				r.scheduleRetry(rep.Name, cfg)
+			}
+		}
+	}
 
 	endTime := time.Now()
 	totalDuration := endTime.Sub(startTime)
@@ -249,12 +268,17 @@ func (r *Runner) RunSingle(ctx context.Context, routerName string) (notifier.Rou
 	r.mu.Unlock()
 
 	eff := rc.Effective(cfg.Defaults)
-	report := r.backupRouter(ctx, eff, cfg)
+	report := r.backupFn(ctx, eff, cfg)
 
-	if report.Success && cfg.Git.Enabled {
-		if _, gitErr := r.gitRepo.CommitAndPush(ctx); gitErr != nil {
-			r.logger.Warn("Git commit/push for single router encountered error", slog.Any("error", gitErr))
+	if report.Success {
+		r.clearRetry(routerName)
+		if cfg.Git.Enabled {
+			if _, gitErr := r.gitRepo.CommitAndPush(ctx); gitErr != nil {
+				r.logger.Warn("Git commit/push for single router encountered error", slog.Any("error", gitErr))
+			}
 		}
+	} else if ctx.Err() == nil {
+		r.scheduleRetry(routerName, cfg)
 	}
 
 	return report, report.Err

@@ -67,6 +67,7 @@
   - 100% покрытие unit-тестами (`TestGitDivergedRemoteAutoMergeAndPush`).
 - [x] **Переход на версию v2.2.0**: обновление `Makefile` и создание тега `v2.2.0`.
 - [x] **Переход на версию v2.4.0**: обновление `Makefile` (`VERSION ?= 2.4.0`) и создание тега `v2.4.0` с поддержкой Zero-Leak Sensitive Data Protection для всех учетных данных и паролей.
+- [x] **Периодический retry резервного копирования при ошибках (`v2.5.0`)**: конфигурация `retry.max_attempts` (по умолчанию `5`) и `retry.interval_minutes` (по умолчанию `60`), фоновый цикл `Runner.StartRetryLoop`, тесты и тег `v2.5.0`.
 - [x] **Автоматическая синхронизация прав томов Docker (`su-exec` & `docker-entrypoint.sh`)**:
   - Устранена проблема владения директориями бэкапов `root:root` при первом старте Docker Compose.
   - Входной скрипт `docker-entrypoint.sh` с `su-exec` проверяет и исправляет права смонтированных каталогов (`/app/backups`, `/app/state.json`, `/home/rosfleet`) и безопасно сбрасывает привилегии до `rosfleet`.

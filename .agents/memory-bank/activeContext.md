@@ -2,6 +2,12 @@
 
 ## Current Status & Focus
 - **Последние изменения в проекте:**
+  - **Периодический retry резервного копирования роутеров при ошибках (`v2.5.0`):**
+    - В `internal/config/config.go` добавлена структура `RetryConfig` (`retry.max_attempts` по умолчанию `5`, `retry.interval_minutes` по умолчанию `60`) с методами `GetMaxAttempts()` и `GetInterval()`, глубоким копированием указателей в `Manager.Get()`, валидацией (`max_attempts >= 0`, `interval_minutes > 0`) и примером в `config.example.json`.
+    - В `internal/runner` (`runner.go`, `retry.go`) реализован неблокирующий фоновый цикл `StartRetryLoop(ctx)` и очередь повторов по каждому роутеру: при ошибке в `Run` или `RunSingle` устройство ставится в очередь на повтор через заданный интервал (до `max_attempts` раз или до успешного бэкапа, после чего выполняется `gitrepo.CommitAndPush`). Отключается через `max_attempts: 0`.
+    - В `cmd/ros-fleet/main.go` цикл `go fleetRunner.StartRetryLoop(ctx)` запускается в режиме демона и логируются параметры retry при старте.
+    - Добавлены юнит-тесты `TestConfigRetryOptions` в `internal/config/config_test.go` и набор тестов retry в `internal/runner/runner_test.go`.
+    - Обновлены `README.md` и `Makefile` (`VERSION ?= 2.5.0`), зафиксирован локальный тег `v2.5.0`.
   - **Полное сокрытие всех секретов и паролей в Web UI (Zero-Leak Sensitive Data Protection):**
     - Любые чувствительные данные: пароли устройств (`password`), пароли от приватных SSH-ключей (`private_key_passphrase`) и пароли шифрования бинарных бэкапов (`backup_password`) — как в общих настройках `defaults`, так и в индивидуальных `routers` — больше никогда не возвращаются и не выводятся в HTML-разметку или DOM веб-интерфейса (`value=""`, `autocomplete="new-password"`).
     - В шаблонах `defaults_modal.html` и `router_modal.html`:

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestConfigLoadAndDefaults(t *testing.T) {
@@ -771,6 +772,118 @@ func TestConfigUpdateCheckOptions(t *testing.T) {
 	}
 	if mgr.GetMigrationNotice() != nil && len(mgr.GetMigrationNotice().UnknownKeys) > 0 {
 		t.Errorf("updates or check_updates flagged as unknown keys: %v", mgr.GetMigrationNotice().UnknownKeys)
+	}
+}
+
+func TestConfigRetryOptions(t *testing.T) {
+	// 1. Omitted retry gets defaults: 5 attempts, 60 minutes
+	tempDir := t.TempDir()
+	cfgDefaultPath := filepath.Join(tempDir, "default.json")
+	defaultJSON := `{
+		"config_version": 3,
+		"defaults": {"user": "admin", "password": "secret"},
+		"routers": [{"name": "r1", "host": "192.168.1.1"}]
+	}`
+	if err := os.WriteFile(cfgDefaultPath, []byte(defaultJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := NewManager(cfgDefaultPath)
+	if err != nil {
+		t.Fatalf("failed to load default retry config: %v", err)
+	}
+	cfg := mgr.Get()
+	if got := cfg.Retry.GetMaxAttempts(); got != 5 {
+		t.Errorf("default GetMaxAttempts() = %d, want 5", got)
+	}
+	if got := cfg.Retry.GetInterval(); got != 60*time.Minute {
+		t.Errorf("default GetInterval() = %v, want 1h", got)
+	}
+
+	// 2. Explicit max_attempts = 0 is preserved (disables retries)
+	cfgZeroPath := filepath.Join(tempDir, "zero.json")
+	zeroJSON := `{
+		"config_version": 3,
+		"retry": {"max_attempts": 0, "interval_minutes": 30},
+		"defaults": {"user": "admin", "password": "secret"},
+		"routers": [{"name": "r1", "host": "192.168.1.1"}]
+	}`
+	if err := os.WriteFile(cfgZeroPath, []byte(zeroJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgrZero, err := NewManager(cfgZeroPath)
+	if err != nil {
+		t.Fatalf("failed to load zero retry config: %v", err)
+	}
+	cfgZero := mgrZero.Get()
+	if got := cfgZero.Retry.GetMaxAttempts(); got != 0 {
+		t.Errorf("explicit max_attempts=0 overwritten: got %d, want 0", got)
+	}
+	if got := cfgZero.Retry.GetInterval(); got != 30*time.Minute {
+		t.Errorf("explicit interval_minutes=30: got %v, want 30m", got)
+	}
+
+	// 3. Custom valid values and deep-copy in Manager.Get()
+	cfgCustomPath := filepath.Join(tempDir, "custom.json")
+	customJSON := `{
+		"config_version": 3,
+		"retry": {"max_attempts": 3, "interval_minutes": 15},
+		"defaults": {"user": "admin", "password": "secret"},
+		"routers": [{"name": "r1", "host": "192.168.1.1"}]
+	}`
+	if err := os.WriteFile(cfgCustomPath, []byte(customJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgrCustom, err := NewManager(cfgCustomPath)
+	if err != nil {
+		t.Fatalf("failed to load custom retry config: %v", err)
+	}
+	if mgrCustom.GetMigrationNotice() != nil && len(mgrCustom.GetMigrationNotice().UnknownKeys) > 0 {
+		t.Errorf("retry flagged as unknown key: %v", mgrCustom.GetMigrationNotice().UnknownKeys)
+	}
+	copy1 := mgrCustom.Get()
+	if copy1.Retry.GetMaxAttempts() != 3 || copy1.Retry.GetInterval() != 15*time.Minute {
+		t.Fatalf("unexpected custom retry values: %+v", copy1.Retry)
+	}
+	*copy1.Retry.MaxAttempts = 99
+	*copy1.Retry.IntervalMinutes = 999
+	copy2 := mgrCustom.Get()
+	if copy2.Retry.GetMaxAttempts() != 3 || copy2.Retry.GetInterval() != 15*time.Minute {
+		t.Errorf("Manager.Get() did not deep-copy Retry pointers: got (%d, %v)", copy2.Retry.GetMaxAttempts(), copy2.Retry.GetInterval())
+	}
+
+	// 4. Invalid values fail Validate()
+	invalidCases := []struct {
+		name string
+		json string
+		want string
+	}{
+		{
+			name: "negative max_attempts",
+			json: `{"config_version":3,"retry":{"max_attempts":-1,"interval_minutes":60},"defaults":{"user":"a","password":"b"},"routers":[{"name":"r1","host":"1.1.1.1"}]}`,
+			want: "retry.max_attempts must be >= 0",
+		},
+		{
+			name: "zero interval_minutes",
+			json: `{"config_version":3,"retry":{"max_attempts":5,"interval_minutes":0},"defaults":{"user":"a","password":"b"},"routers":[{"name":"r1","host":"1.1.1.1"}]}`,
+			want: "retry.interval_minutes must be > 0",
+		},
+		{
+			name: "negative interval_minutes",
+			json: `{"config_version":3,"retry":{"max_attempts":5,"interval_minutes":-5},"defaults":{"user":"a","password":"b"},"routers":[{"name":"r1","host":"1.1.1.1"}]}`,
+			want: "retry.interval_minutes must be > 0",
+		},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(tempDir, strings.ReplaceAll(tc.name, " ", "_")+".json")
+			if err := os.WriteFile(p, []byte(tc.json), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewManager(p)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("expected error containing %q, got %v", tc.want, err)
+			}
+		})
 	}
 }
 

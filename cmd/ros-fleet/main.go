@@ -113,6 +113,8 @@ func main() {
 		slog.String("export_dir", initialCfg.ExportDir),
 		slog.String("state_file", initialCfg.StateFile),
 		slog.Int("concurrency", initialCfg.Concurrency),
+		slog.Int("retry_max_attempts", initialCfg.Retry.GetMaxAttempts()),
+		slog.Duration("retry_interval", initialCfg.Retry.GetInterval()),
 		slog.Any("schedule_times", initialCfg.Schedule.Times),
 		slog.String("schedule_tz", initialCfg.Schedule.Timezone),
 		slog.Bool("web_enabled", initialCfg.Web.Enabled),
@@ -191,6 +193,9 @@ func main() {
 			os.Exit(1)
 		}
 	}
+
+	// Launch periodic retry loop for failed router backups
+	go fleetRunner.StartRetryLoop(ctx)
 
 	// Optional initial backup run ONLY if explicit flag -run-now was provided
 	if *runNow {

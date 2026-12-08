@@ -29,6 +29,7 @@ type Config struct {
 	RetentionDays   int            `json:"retention_days"`
 	Concurrency     int            `json:"concurrency"`
 	TimeoutSec      int            `json:"timeout_sec"`
+	Retry           RetryConfig    `json:"retry"`
 	Schedule        ScheduleConfig `json:"schedule"`
 	Defaults        DefaultsConfig `json:"defaults"`
 	Web             WebConfig      `json:"web"`
@@ -43,6 +44,28 @@ type Config struct {
 type ScheduleConfig struct {
 	Times    []string `json:"times"`
 	Timezone string   `json:"timezone"`
+}
+
+// RetryConfig defines periodic retry behavior for failed router backups.
+type RetryConfig struct {
+	MaxAttempts     *int `json:"max_attempts,omitempty"`
+	IntervalMinutes *int `json:"interval_minutes,omitempty"`
+}
+
+// GetMaxAttempts returns the maximum number of retry attempts after a failed backup (defaults to 5).
+func (r RetryConfig) GetMaxAttempts() int {
+	if r.MaxAttempts == nil {
+		return 5
+	}
+	return *r.MaxAttempts
+}
+
+// GetInterval returns the delay between retry attempts (defaults to 60 minutes).
+func (r RetryConfig) GetInterval() time.Duration {
+	if r.IntervalMinutes == nil {
+		return 60 * time.Minute
+	}
+	return time.Duration(*r.IntervalMinutes) * time.Minute
 }
 
 // DefaultsConfig specifies fallback connection and backup parameters.
@@ -493,6 +516,14 @@ func (c *Config) applyDefaults() {
 	if c.TimeoutSec <= 0 {
 		c.TimeoutSec = 120
 	}
+	if c.Retry.MaxAttempts == nil {
+		defaultMaxAttempts := 5
+		c.Retry.MaxAttempts = &defaultMaxAttempts
+	}
+	if c.Retry.IntervalMinutes == nil {
+		defaultIntervalMinutes := 60
+		c.Retry.IntervalMinutes = &defaultIntervalMinutes
+	}
 	if len(c.Schedule.Times) == 0 {
 		c.Schedule.Times = []string{"03:00"}
 	}
@@ -551,6 +582,13 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.ExportDir) == "" {
 		errs = append(errs, "'export_dir' must not be empty")
+	}
+
+	if c.Retry.MaxAttempts != nil && *c.Retry.MaxAttempts < 0 {
+		errs = append(errs, "retry.max_attempts must be >= 0")
+	}
+	if c.Retry.IntervalMinutes != nil && *c.Retry.IntervalMinutes <= 0 {
+		errs = append(errs, "retry.interval_minutes must be > 0")
 	}
 
 	if c.IsSSLEnabled() {
@@ -730,6 +768,14 @@ func (m *Manager) Get() Config {
 	if m.cfg.Web.SSLEnabled != nil {
 		b := *m.cfg.Web.SSLEnabled
 		c.Web.SSLEnabled = &b
+	}
+	if m.cfg.Retry.MaxAttempts != nil {
+		v := *m.cfg.Retry.MaxAttempts
+		c.Retry.MaxAttempts = &v
+	}
+	if m.cfg.Retry.IntervalMinutes != nil {
+		v := *m.cfg.Retry.IntervalMinutes
+		c.Retry.IntervalMinutes = &v
 	}
 	c.Routers = make([]RouterConfig, len(m.cfg.Routers))
 	for i, r := range m.cfg.Routers {
