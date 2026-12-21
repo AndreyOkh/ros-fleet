@@ -339,14 +339,6 @@ zabbix_export:
         name: 'ros-fleet: Multiple router backups failed'
         priority: HIGH
         description: At least {$ROSFLEET.FAILED.HIGH} enabled routers failed their last backup.
-      - uuid: 32641362a0444f31835b044b181d1c12
-        expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.summary.failed_routers)>0
-        name: 'ros-fleet: One or more router backups failed'
-        priority: AVERAGE
-        description: At least one enabled router failed its last backup.
-        dependencies:
-        - name: 'ros-fleet: Multiple router backups failed'
-          expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.summary.failed_routers)>={$ROSFLEET.FAILED.HIGH}
     - uuid: 56628cca235042e8bb1fe81e79154594
       name: 'ros-fleet: Git enabled'
       type: DEPENDENT
@@ -773,11 +765,6 @@ zabbix_export:
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup has never been executed'
         priority: INFO
         description: Enabled router {#ROUTER.NAME} has no recorded backup run yet.
-      - uuid: 3cd4274531314046bff4699d000a6c46
-        expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.online["{#ROUTER.NAME}"])=0 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.status["{#ROUTER.NAME}"])<>0
-        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Device is offline'
-        priority: AVERAGE
-        description: Enabled router {#ROUTER.NAME} could not be reached during its last connection attempt.
       - uuid: 47607a93b7014bcb807c875e7397ef44
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"],#1)<>last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"],#2) and length(last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"]))>0
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): RouterOS version changed'

@@ -441,7 +441,7 @@ ros-fleet -config config.json -ssl=false
 - **Сводка (метрики статусов/онлайна считаются только по активным устройствам):** `total_routers`, `enabled_routers`, `disabled_routers`, `online_routers`, `offline_routers`, `success_routers`, `failed_routers`, `running_routers`, `never_run_routers`.
 - **Git:** `enabled`, `ahead`, `needs_push`, `last_commit_at`, `last_push_at`, `has_error`, `last_error`.
 - **Устройства (LLD `rosfleet.routers.discovery`):** `enabled`, `status` (`0` = Never run, `1` = Success, `2` = Running, `3` = Error), `online`, `last_backup_at`, `backup_age`, `rsc_size`, `bin_size`, `model`, `firmware`, `uptime`, `last_error`, `retry_pending`, `retry_attempts`.
-- **Триггеры:** недоступность сервиса (`nodata`), наличие обновления, сбой бэкапов (1+ / `{$ROSFLEET.FAILED.HIGH}`+), ошибки и непушнутые коммиты Git, сбой/устаревание/отсутствие бэкапа по роутеру, offline-статус, смена версии RouterOS и пустые файлы бэкапа.
+- **Триггеры:** недоступность сервиса (`nodata`), наличие обновления, массовый сбой бэкапов (`>= {$ROSFLEET.FAILED.HIGH}`, `HIGH`), ошибки и непушнутые коммиты Git, сбой/устаревание/отсутствие бэкапа по роутеру, смена версии RouterOS и пустые файлы бэкапа.
 - **Графики:** обзор статусов бэкапов (`ros-fleet: Backup Status Overview`) и прототип размеров файлов по каждому роутеру (`Router {#ROUTER.NAME}: Backup File Sizes`).
 
 ---
