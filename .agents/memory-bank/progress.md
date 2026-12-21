@@ -69,7 +69,7 @@
 - [x] **Переход на версию v2.4.0**: обновление `Makefile` (`VERSION ?= 2.4.0`) и создание тега `v2.4.0` с поддержкой Zero-Leak Sensitive Data Protection для всех учетных данных и паролей.
 - [x] **Периодический retry резервного копирования при ошибках (`v2.5.0`)**: конфигурация `retry.max_attempts` (по умолчанию `5`) и `retry.interval_minutes` (по умолчанию `60`), фоновый цикл `Runner.StartRetryLoop`, тесты и тег `v2.5.0`.
 - [x] **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые YAML-шаблоны, ветка `feat/zabbix-integration`, версия `2.6.0`)**:
-  - Секция `zabbix` в `config.json` (без повышения `CurrentConfigVersion = 3`), поддержка `ZABBIX_API_TOKEN`/`ROS_FLEET_ZABBIX_TOKEN`.
+  - Секция `zabbix` в `config.json` (без повышения `CurrentConfigVersion = 3`), поддержка `ZABBIX_API_TOKEN`/`ROS_FLEET_ZABBIX_TOKEN` и автогенерация 64-символьного hex `api_token` (`EnsureZabbixAPIToken`) при старте без вывода секрета в логи.
   - Новый пакет `internal/zabbix` (`metrics.go`, `sender.go`, тесты и валидатор шаблонов `template_test.go`).
   - Эндпоинт `GET /api/zabbix/metrics` в `internal/web` с защитой по `X-Zabbix-Token`/`Bearer` или fallback на Basic Auth.
   - Push метрик по протоколу `ZBXD\x01` из `internal/runner` после `Run`, `RunSingle` и `processDueRetries`.

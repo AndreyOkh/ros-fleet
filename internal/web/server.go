@@ -244,6 +244,18 @@ func NewServer(cfgMgr *config.Manager, runner *runner.Runner, stateMgr *state.St
 
 // Start launches the HTTP server in a background goroutine.
 func (s *Server) Start() error {
+	if s.cfgMgr != nil {
+		generated, err := s.cfgMgr.EnsureZabbixAPIToken()
+		if err != nil {
+			return fmt.Errorf("failed to ensure Zabbix API token: %w", err)
+		}
+		if generated {
+			s.logger.Info("Generated Zabbix API token and saved to configuration (see zabbix.api_token in config file)",
+				slog.String("config_file", s.cfgMgr.Path()),
+			)
+		}
+	}
+
 	cfg := s.cfgMgr.Get()
 	addr := s.httpServer.Addr
 	if addr == "" {

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -765,6 +767,43 @@ func (m *Manager) OverrideSSLEnabled(val bool) {
 	defer m.mu.Unlock()
 	b := val
 	m.cfg.Web.SSLEnabled = &b
+}
+
+// GenerateZabbixAPIToken generates a cryptographically secure 256-bit token encoded as 64 lowercase hex characters.
+func GenerateZabbixAPIToken() (string, error) {
+	var buf [32]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("failed to generate random zabbix api token: %w", err)
+	}
+	return hex.EncodeToString(buf[:]), nil
+}
+
+// EnsureZabbixAPIToken generates and persists a random api_token when both web and zabbix
+// integrations are enabled and no token is configured (including via env vars).
+// It returns true if a new token was generated and saved to disk.
+func (m *Manager) EnsureZabbixAPIToken() (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if !m.cfg.Zabbix.Enabled || !m.cfg.Web.Enabled {
+		return false, nil
+	}
+	if strings.TrimSpace(m.cfg.Zabbix.APIToken) != "" {
+		return false, nil
+	}
+
+	token, err := GenerateZabbixAPIToken()
+	if err != nil {
+		return false, err
+	}
+
+	m.cfg.Zabbix.APIToken = token
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Zabbix.APIToken = ""
+		return false, fmt.Errorf("failed to persist generated zabbix api_token to %q: %w", m.path, err)
+	}
+
+	return true, nil
 }
 
 // UpdateWebCertFiles updates SSL certificate and private key paths and saves config to disk.

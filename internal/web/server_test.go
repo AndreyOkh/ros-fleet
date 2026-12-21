@@ -1175,6 +1175,42 @@ func TestZabbixMetricsEndpoint(t *testing.T) {
 			t.Errorf("basic auth status = %d, want 200", rrAuth.Code)
 		}
 	})
+
+	t.Run("auto-generated api_token protects endpoint", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		srv := makeServer(t, "", "", `{"enabled": true}`)
+
+		generated, err := srv.cfgMgr.EnsureZabbixAPIToken()
+		if err != nil {
+			t.Fatalf("EnsureZabbixAPIToken failed: %v", err)
+		}
+		if !generated {
+			t.Fatalf("expected api_token to be auto-generated")
+		}
+		token := srv.cfgMgr.Get().Zabbix.APIToken
+		if len(token) != 64 {
+			t.Fatalf("expected 64-char hex token, got len %d (%q)", len(token), token)
+		}
+
+		reqNoTok := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		rrNoTok := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrNoTok, reqNoTok)
+		if rrNoTok.Code != http.StatusUnauthorized {
+			t.Errorf("missing token status = %d, want 401", rrNoTok.Code)
+		}
+
+		reqTok := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		reqTok.Header.Set("X-Zabbix-Token", token)
+		rrTok := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrTok, reqTok)
+		if rrTok.Code != http.StatusOK {
+			t.Errorf("auto-generated X-Zabbix-Token status = %d, want 200", rrTok.Code)
+		}
+		if strings.Contains(rrTok.Body.String(), token) {
+			t.Errorf("response leaked auto-generated api_token!")
+		}
+	})
 }
 
 

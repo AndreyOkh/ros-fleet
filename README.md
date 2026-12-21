@@ -284,7 +284,7 @@ services:
 | `web.auth_password` | string | `""` | Пароль для Basic Auth |
 | `telegram.enabled` | bool | `false` | Включить отправку отчетов в Telegram |
 | `zabbix.enabled` | bool | `false` | Включить интеграцию с Zabbix (API `GET /api/zabbix/metrics` и опциональный Trapper push) |
-| `zabbix.api_token` | string | `""` | Токен для защиты `/api/zabbix/metrics` (`X-Zabbix-Token` / `Authorization: Bearer`; также через `ZABBIX_API_TOKEN` или `ROS_FLEET_ZABBIX_TOKEN`) |
+| `zabbix.api_token` | string | auto (при `zabbix.enabled`) | Токен для защиты `/api/zabbix/metrics` (`X-Zabbix-Token` / `Authorization: Bearer`; рекомендуется 64 hex-символа). Если пусто при `zabbix.enabled: true` и `web.enabled: true` — генерируется автоматически (`crypto/rand`, 32 байта в hex) и сохраняется в `config.json`. Также поддерживаются env `ZABBIX_API_TOKEN` и `ROS_FLEET_ZABBIX_TOKEN` (без записи в файл) |
 | `zabbix.trapper.enabled` | bool | `false` | Включить активную отправку метрик по протоколу Zabbix Sender/Trapper после бэкапов |
 | `zabbix.trapper.server` | string | `""` | Адрес Zabbix Server/Proxy (например, `127.0.0.1:10051`; если порт не указан, используется `10051`) |
 | `zabbix.trapper.host` | string | `"ros-fleet"` | Имя хоста в Zabbix для элемента Trapper |
@@ -393,15 +393,18 @@ ros-fleet -config config.json -ssl=false
    ```json
    "zabbix": {
      "enabled": true,
-     "api_token": "your-random-secret-token"
+     "api_token": ""
    }
    ```
-   *(Токен также можно передать через переменные окружения `ZABBIX_API_TOKEN` или `ROS_FLEET_ZABBIX_TOKEN`.)*
+   - Если `zabbix.api_token` не задан (и не передан через переменные окружения `ZABBIX_API_TOKEN` или `ROS_FLEET_ZABBIX_TOKEN`), при старте `ros-fleet` **автоматически сгенерирует криптостойкий 64-символьный hex-ключ** (32 байта из `crypto/rand`) и атомарно сохранит его в `config.json`. В логи пишется только факт генерации (само значение токена никогда не выводится).
+   - Если токен передан через `ZABBIX_API_TOKEN` / `ROS_FLEET_ZABBIX_TOKEN`, автогенерация не запускается и значение из env **не** записывается в `config.json`.
+   - При использовании `web.enabled: false` (только Trapper) токен не генерируется.
+   - Если задать собственный ключ вручную, рекомендуется формат `openssl rand -hex 32`.
 
    **Правила аутентификации `GET /api/zabbix/metrics`:**
    - Если `zabbix.enabled: false` — возвращается `404 Not Found`.
-   - Если задан `zabbix.api_token` — запрос проверяется по заголовку `X-Zabbix-Token` или `Authorization: Bearer <token>` (при этом обходится Basic Auth веб-дашборда только для этого эндпоинта).
-   - Если `zabbix.api_token` пуст — используется Basic Auth веб-дашборда (если он настроен).
+   - Если задан (или автосгенерирован) `zabbix.api_token` — запрос проверяется по заголовку `X-Zabbix-Token` или `Authorization: Bearer <token>` (при этом обходится Basic Auth веб-дашборда только для этого эндпоинта).
+   - Если `zabbix.api_token` пуст (например, при ручном сбросе после загрузки) — используется Basic Auth веб-дашборда (если он настроен).
 
 2. В веб-интерфейсе Zabbix откройте **Data collection / Configuration → Templates → Import** и импортируйте [template_ros_fleet_http.yaml](zabbix/template_ros_fleet_http.yaml).
 3. Создайте узел сети (Host) для `ros-fleet`, привяжите шаблон **`ros-fleet MikroTik Backup by HTTP`** и задайте макросы:

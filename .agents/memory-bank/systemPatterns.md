@@ -63,7 +63,7 @@ internal/
    - Принудительный заголовок HSTS (`Strict-Transport-Security: max-age=31536000; includeSubDomains`).
    - Управление шифрованием исключительно со стороны сервера (`config.json` / CLI-флаг `-ssl`).
 11. **Двухрежимная интеграция с Zabbix (`internal/zabbix`, `zabbix/`):**
-    - Pull-режим: `GET /api/zabbix/metrics` с защитой по токену (`X-Zabbix-Token` / `Authorization: Bearer`, `subtle.ConstantTimeCompare`, обход Basic Auth только при включенном Zabbix и непустом `api_token`) или fallback на Basic Auth.
+    - Pull-режим: `GET /api/zabbix/metrics` с защитой по токену (`X-Zabbix-Token` / `Authorization: Bearer`, `subtle.ConstantTimeCompare`, обход Basic Auth только при включенном Zabbix и непустом `api_token`) или fallback на Basic Auth. При `zabbix.enabled: true`, `web.enabled: true` и пустом токене (и отсутствии env) `EnsureZabbixAPIToken()` автоматически генерирует 256-битный hex-ключ и атомарно сохраняет его в `config.json` без логирования значения.
     - Push-режим: встроенный клиент нативного протокола Zabbix Sender (`ZBXD\x01` + uint64 LE + JSON) без внешних зависимостей; отправка после `Runner.Run`, `Runner.RunSingle` и `processDueRetries`.
     - Единый контракт JSON без `omitempty` и с гарантированно неотрицательным `last_backup_age_sec` для стабильного JSONPath-парсинга и LLD в Zabbix 6.0 / 6.4 / 7.0+.
     - Два готовых шаблона с полностью независимыми UUID (`template_ros_fleet_http.yaml`, `template_ros_fleet_trapper.yaml`).

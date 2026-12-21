@@ -187,6 +187,19 @@ func main() {
 
 	var webServer *web.Server
 	if initialCfg.Web.Enabled {
+		if initialCfg.Zabbix.Enabled {
+			generated, err := cfgMgr.EnsureZabbixAPIToken()
+			if err != nil {
+				logger.Error("Failed to ensure Zabbix API token", slog.Any("error", err))
+				os.Exit(1)
+			}
+			if generated {
+				logger.Info("Generated Zabbix API token and saved to configuration (see zabbix.api_token in config file)",
+					slog.String("config_file", cfgMgr.Path()),
+				)
+			}
+		}
+
 		webServer, err = web.NewServer(cfgMgr, fleetRunner, stateMgr, sched, checker, logger)
 		if err != nil {
 			logger.Error("Failed to initialize web server", slog.Any("error", err))

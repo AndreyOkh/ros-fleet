@@ -1034,6 +1034,205 @@ func TestConfigZabbixOptions(t *testing.T) {
 	}
 }
 
+func TestEnsureZabbixAPIToken(t *testing.T) {
+	isHex64 := func(s string) bool {
+		if len(s) != 64 {
+			return false
+		}
+		for _, ch := range s {
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+				return false
+			}
+		}
+		return true
+	}
+
+	t.Run("generates and persists 64-char hex token idempotently", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		tempDir := t.TempDir()
+		p := filepath.Join(tempDir, "config.json")
+		raw := `{
+			"config_version": 3,
+			"defaults": {"user": "admin", "password": "secret"},
+			"web": {"enabled": true, "ssl_enabled": false},
+			"zabbix": {"enabled": true},
+			"routers": [{"name": "r1", "host": "10.0.0.1"}]
+		}`
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mgr, err := NewManager(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		gen1, err := mgr.EnsureZabbixAPIToken()
+		if err != nil {
+			t.Fatalf("EnsureZabbixAPIToken failed: %v", err)
+		}
+		if !gen1 {
+			t.Fatalf("expected token to be generated on first call")
+		}
+		tok1 := mgr.Get().Zabbix.APIToken
+		if !isHex64(tok1) {
+			t.Fatalf("generated token %q is not 64 lowercase hex chars", tok1)
+		}
+
+		// Persisted to disk
+		diskBytes, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(diskBytes), tok1) {
+			t.Fatalf("expected generated token to be persisted in config file")
+		}
+
+		// Second call is idempotent
+		gen2, err := mgr.EnsureZabbixAPIToken()
+		if err != nil {
+			t.Fatalf("second EnsureZabbixAPIToken failed: %v", err)
+		}
+		if gen2 {
+			t.Errorf("expected second call to return generated=false")
+		}
+		if got := mgr.Get().Zabbix.APIToken; got != tok1 {
+			t.Errorf("token changed on second call: got %q, want %q", got, tok1)
+		}
+	})
+
+	t.Run("skipped when zabbix disabled", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		tempDir := t.TempDir()
+		p := filepath.Join(tempDir, "config.json")
+		raw := `{
+			"config_version": 3,
+			"defaults": {"user": "admin", "password": "secret"},
+			"web": {"enabled": true, "ssl_enabled": false},
+			"zabbix": {"enabled": false},
+			"routers": [{"name": "r1", "host": "10.0.0.1"}]
+		}`
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mgr, err := NewManager(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gen, err := mgr.EnsureZabbixAPIToken()
+		if err != nil || gen || mgr.Get().Zabbix.APIToken != "" {
+			t.Fatalf("expected no generation when zabbix disabled, got gen=%v err=%v token=%q", gen, err, mgr.Get().Zabbix.APIToken)
+		}
+	})
+
+	t.Run("skipped when web disabled (trapper-only)", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		tempDir := t.TempDir()
+		p := filepath.Join(tempDir, "config.json")
+		raw := `{
+			"config_version": 3,
+			"defaults": {"user": "admin", "password": "secret"},
+			"web": {"enabled": false, "ssl_enabled": false},
+			"zabbix": {"enabled": true, "trapper": {"enabled": true, "server": "127.0.0.1:10051"}},
+			"routers": [{"name": "r1", "host": "10.0.0.1"}]
+		}`
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mgr, err := NewManager(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gen, err := mgr.EnsureZabbixAPIToken()
+		if err != nil || gen || mgr.Get().Zabbix.APIToken != "" {
+			t.Fatalf("expected no generation when web disabled, got gen=%v err=%v token=%q", gen, err, mgr.Get().Zabbix.APIToken)
+		}
+	})
+
+	t.Run("preserves explicit config token and env token without rewriting disk", func(t *testing.T) {
+		tempDir := t.TempDir()
+
+		// Explicit token in config
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		p1 := filepath.Join(tempDir, "explicit.json")
+		raw1 := `{"config_version":3,"defaults":{"user":"a","password":"b"},"web":{"enabled":true,"ssl_enabled":false},"zabbix":{"enabled":true,"api_token":"custom-existing-token"},"routers":[{"name":"r1","host":"10.0.0.1"}]}`
+		if err := os.WriteFile(p1, []byte(raw1), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m1, err := NewManager(p1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gen1, err := m1.EnsureZabbixAPIToken()
+		if err != nil || gen1 || m1.Get().Zabbix.APIToken != "custom-existing-token" {
+			t.Fatalf("expected explicit token preserved, got gen=%v err=%v tok=%q", gen1, err, m1.Get().Zabbix.APIToken)
+		}
+		after1, _ := os.ReadFile(p1)
+		if string(after1) != raw1 {
+			t.Errorf("config file should not have been rewritten")
+		}
+
+		// Token from env var
+		t.Setenv("ZABBIX_API_TOKEN", "from-env-secret")
+		p2 := filepath.Join(tempDir, "env.json")
+		raw2 := `{"config_version":3,"defaults":{"user":"a","password":"b"},"web":{"enabled":true,"ssl_enabled":false},"zabbix":{"enabled":true},"routers":[{"name":"r1","host":"10.0.0.1"}]}`
+		if err := os.WriteFile(p2, []byte(raw2), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m2, err := NewManager(p2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gen2, err := m2.EnsureZabbixAPIToken()
+		if err != nil || gen2 || m2.Get().Zabbix.APIToken != "from-env-secret" {
+			t.Fatalf("expected env token preserved, got gen=%v err=%v tok=%q", gen2, err, m2.Get().Zabbix.APIToken)
+		}
+		after2, _ := os.ReadFile(p2)
+		if strings.Contains(string(after2), "from-env-secret") {
+			t.Errorf("env token must not be written to config file on disk")
+		}
+	})
+
+	t.Run("rollback and error on read-only config", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+		tempDir := t.TempDir()
+		roDir := filepath.Join(tempDir, "ro")
+		if err := os.Mkdir(roDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(roDir, "config.json")
+		raw := `{"config_version":3,"defaults":{"user":"a","password":"b"},"web":{"enabled":true,"ssl_enabled":false},"zabbix":{"enabled":true},"routers":[{"name":"r1","host":"10.0.0.1"}]}`
+		if err := os.WriteFile(p, []byte(raw), 0o400); err != nil {
+			t.Fatal(err)
+		}
+		mgr, err := NewManager(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(roDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = os.Chmod(roDir, 0o700)
+		})
+
+		gen, err := mgr.EnsureZabbixAPIToken()
+		if err == nil || !strings.Contains(err.Error(), "failed to persist generated zabbix api_token") {
+			t.Fatalf("expected persist error on read-only config, got gen=%v err=%v", gen, err)
+		}
+		if gen {
+			t.Errorf("expected generated=false on persist failure")
+		}
+		if got := mgr.Get().Zabbix.APIToken; got != "" {
+			t.Errorf("expected in-memory api_token rolled back to empty, got %q", got)
+		}
+	})
+}
+
 
 
 
