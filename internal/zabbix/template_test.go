@@ -19,7 +19,7 @@ import (
 const standardTemplateGroupUUID = "a571c0d144b14fd4a87a9d9b2aa9fcd6"
 
 var (
-	uuidHexRegex    = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	uuidHexRegex    = regexp.MustCompile(`^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$`)
 	yamlUUIDRegex   = regexp.MustCompile(`(?m)^\s*(?:-\s*)?uuid:\s*['"]?([^'"\s]+)['"]?`)
 	yamlKeyRegex    = regexp.MustCompile(`(?m)^(\s*)(?:-\s*)?key:\s*(.+?)\s*$`)
 	yamlExprRegex   = regexp.MustCompile(`(?m)expression:\s*(.+?)\s*$`)
@@ -107,12 +107,15 @@ func TestZabbixTemplatesValidAndConsistent(t *testing.T) {
 				t.Errorf("template %s uses invalid priority INFORMATION instead of INFO", tc.file)
 			}
 
-			// 2. UUID format and uniqueness (within template and across templates)
+			// 2. UUIDv4 format, no YAML aliases, and uniqueness (within template and across templates)
+			if strings.Contains(content, "&id") || strings.Contains(content, "*id") {
+				t.Errorf("template %s contains YAML anchors/aliases (&id/*id)", tc.file)
+			}
 			localUUIDs := make(map[string]bool)
 			for _, m := range yamlUUIDRegex.FindAllStringSubmatch(content, -1) {
 				u := m[1]
 				if !uuidHexRegex.MatchString(u) {
-					t.Errorf("invalid UUID %q in %s (want 32 lowercase hex chars)", u, tc.file)
+					t.Errorf("invalid UUIDv4 %q in %s (want 32 lowercase hex RFC 4122 v4)", u, tc.file)
 				}
 				if localUUIDs[u] {
 					t.Errorf("duplicate UUID %q within %s", u, tc.file)

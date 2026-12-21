@@ -5,14 +5,14 @@ zabbix_export:
   - uuid: a571c0d144b14fd4a87a9d9b2aa9fcd6
     name: Templates/Applications
   templates:
-  - uuid: 1baa297fabfb548c99170fbc6cddbffd
+  - uuid: 1baa297fabfb448c99170fbc6cddbffd
     template: ros-fleet MikroTik Backup by HTTP
     name: ros-fleet MikroTik Backup by HTTP
     description: Monitoring template for ros-fleet MikroTik RouterOS backup service via HTTP Agent API (GET /api/zabbix/metrics). Includes service health, backup summary, Git sync status, and Low-Level Discovery (LLD) for all configured routers.
     groups:
     - name: Templates/Applications
     items:
-    - uuid: 5e93415af7e3513eb4c0f682e406534f
+    - uuid: 5e93415af7e3413eb4c0f682e406534f
       name: 'ros-fleet: Raw metrics JSON'
       type: HTTP_AGENT
       key: rosfleet.metrics.raw
@@ -31,7 +31,7 @@ zabbix_export:
       tags:
       - tag: component
         value: raw
-    - uuid: fc220f7729ba5a2ca1ef264406de1bfb
+    - uuid: fc220f7729ba4a2ca1ef264406de1bfb
       name: 'ros-fleet: Service availability'
       type: DEPENDENT
       key: rosfleet.service.up
@@ -42,7 +42,7 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.up
-      master_item: &id001
+      master_item:
         key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Service State
@@ -50,12 +50,12 @@ zabbix_export:
       - tag: component
         value: service
       triggers:
-      - uuid: 5af9cc19ee0d510db800568022f1810c
+      - uuid: 5af9cc19ee0d410db800568022f1810c
         expression: nodata(/ros-fleet MikroTik Backup by HTTP/rosfleet.service.up,{$ROSFLEET.NODATA.PERIOD})=1
         name: 'ros-fleet: Service is unavailable or no data received'
         priority: HIGH
         description: No metrics have been received from ros-fleet within {$ROSFLEET.NODATA.PERIOD}.
-    - uuid: 2106b7746ae7516283dc858a6171dbfd
+    - uuid: 2106b7746ae7416283dc858a6171dbfd
       name: 'ros-fleet: Version'
       type: DEPENDENT
       key: rosfleet.service.version
@@ -71,11 +71,12 @@ zabbix_export:
       - type: DISCARD_UNCHANGED_HEARTBEAT
         parameters:
         - 1h
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: service
-    - uuid: e670893cdef75d85a80bc2645595316a
+    - uuid: e670893cdef74d85a80bc2645595316a
       name: 'ros-fleet: Uptime'
       type: DEPENDENT
       key: rosfleet.service.uptime
@@ -87,11 +88,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.uptime_sec
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: service
-    - uuid: d6da966372c0508dbda4c81e2d37b03f
+    - uuid: d6da966372c0408dbda4c81e2d37b03f
       name: 'ros-fleet: Backup job running'
       type: DEPENDENT
       key: rosfleet.service.backup_running
@@ -102,13 +104,14 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.backup_running
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Boolean
       tags:
       - tag: component
         value: service
-    - uuid: 66790416afd050e382eef4560a558f03
+    - uuid: 66790416afd040e382eef4560a558f03
       name: 'ros-fleet: Pending retries'
       type: DEPENDENT
       key: rosfleet.service.pending_retries
@@ -119,11 +122,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.pending_retries
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: service
-    - uuid: fdebf05aa0ac5d20b6e66eb58c798681
+    - uuid: fdebf05aa0ac4d20b6e66eb58c798681
       name: 'ros-fleet: Next scheduled run'
       type: DEPENDENT
       key: rosfleet.service.next_run_at
@@ -135,11 +139,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.next_run_at
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: service
-    - uuid: c54974cb62fd56479a1d182dcdeb13dc
+    - uuid: c54974cb62fd46479a1d182dcdeb13dc
       name: 'ros-fleet: Update available'
       type: DEPENDENT
       key: rosfleet.service.update_available
@@ -150,19 +155,20 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.service.update_available
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Boolean
       tags:
       - tag: component
         value: service
       triggers:
-      - uuid: 0ca1e108f72d598a80667d6c7d924849
+      - uuid: 0ca1e108f72d498a80667d6c7d924849
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.service.update_available)=1
         name: 'ros-fleet: New application version is available'
         priority: INFO
         description: A newer release of ros-fleet is available. Check rosfleet.service.latest_version for details.
-    - uuid: c5ced6a7fde758888c02e3699c11082b
+    - uuid: c5ced6a7fde748888c02e3699c11082b
       name: 'ros-fleet: Latest available version'
       type: DEPENDENT
       key: rosfleet.service.latest_version
@@ -178,11 +184,12 @@ zabbix_export:
       - type: DISCARD_UNCHANGED_HEARTBEAT
         parameters:
         - 1h
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: service
-    - uuid: 5f85f2091b9459ebb6bf5156fa6f48af
+    - uuid: 5f85f2091b9449ebb6bf5156fa6f48af
       name: 'ros-fleet: Total routers'
       type: DEPENDENT
       key: rosfleet.summary.total_routers
@@ -193,11 +200,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.total_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 8465816261d45086b70e6cd828e51a7c
+    - uuid: 8465816261d44086b70e6cd828e51a7c
       name: 'ros-fleet: Enabled routers'
       type: DEPENDENT
       key: rosfleet.summary.enabled_routers
@@ -208,11 +216,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.enabled_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: c1413e4274975c7eacf584b610dc1fdc
+    - uuid: c1413e4274974c7eacf584b610dc1fdc
       name: 'ros-fleet: Disabled routers'
       type: DEPENDENT
       key: rosfleet.summary.disabled_routers
@@ -223,11 +232,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.disabled_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 97b4ba6809d7578c85abd9445ad9e107
+    - uuid: 97b4ba6809d7478c85abd9445ad9e107
       name: 'ros-fleet: Online enabled routers'
       type: DEPENDENT
       key: rosfleet.summary.online_routers
@@ -238,11 +248,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.online_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 867613075a9a50e3a084739ef736fe61
+    - uuid: 867613075a9a40e3a084739ef736fe61
       name: 'ros-fleet: Offline enabled routers'
       type: DEPENDENT
       key: rosfleet.summary.offline_routers
@@ -253,11 +264,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.offline_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 4e83779440455d55bc0d3b8608dc486e
+    - uuid: 4e83779440454d55bc0d3b8608dc486e
       name: 'ros-fleet: Successful backups'
       type: DEPENDENT
       key: rosfleet.summary.success_routers
@@ -268,11 +280,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.success_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 373279f975fb52ddb8e1aa1d94794ea2
+    - uuid: 373279f975fb42ddb8e1aa1d94794ea2
       name: 'ros-fleet: Running backups'
       type: DEPENDENT
       key: rosfleet.summary.running_routers
@@ -283,11 +296,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.running_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: fc26458b29b05d9a821a0751e12b3e9b
+    - uuid: fc26458b29b04d9a821a0751e12b3e9b
       name: 'ros-fleet: Never backed up routers'
       type: DEPENDENT
       key: rosfleet.summary.never_run_routers
@@ -298,11 +312,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.never_run_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
-    - uuid: 6566cee2394d5de8b4df7b4fe5e56c9a
+    - uuid: 6566cee2394d4de8b4df7b4fe5e56c9a
       name: 'ros-fleet: Failed backups'
       type: DEPENDENT
       key: rosfleet.summary.failed_routers
@@ -313,17 +328,18 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.summary.failed_routers
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: summary
       triggers:
-      - uuid: aed1bf5a0b6b526aac38b59ad73b09b8
+      - uuid: aed1bf5a0b6b426aac38b59ad73b09b8
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.summary.failed_routers)>={$ROSFLEET.FAILED.HIGH}
         name: 'ros-fleet: Multiple router backups failed'
         priority: HIGH
         description: At least {$ROSFLEET.FAILED.HIGH} enabled routers failed their last backup.
-      - uuid: 32641362a0445f31835b044b181d1c12
+      - uuid: 32641362a0444f31835b044b181d1c12
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.summary.failed_routers)>0
         name: 'ros-fleet: One or more router backups failed'
         priority: AVERAGE
@@ -331,7 +347,7 @@ zabbix_export:
         dependencies:
         - name: 'ros-fleet: Multiple router backups failed'
           expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.summary.failed_routers)>={$ROSFLEET.FAILED.HIGH}
-    - uuid: 56628cca235052e8bb1fe81e79154594
+    - uuid: 56628cca235042e8bb1fe81e79154594
       name: 'ros-fleet: Git enabled'
       type: DEPENDENT
       key: rosfleet.git.enabled
@@ -342,13 +358,14 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.enabled
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Boolean
       tags:
       - tag: component
         value: git
-    - uuid: d172a9bf5db65ed2ae66e4053ad46266
+    - uuid: d172a9bf5db64ed2ae66e4053ad46266
       name: 'ros-fleet: Git commits ahead'
       type: DEPENDENT
       key: rosfleet.git.ahead
@@ -359,11 +376,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.ahead
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: git
-    - uuid: 71ea7c36f5b25050965c65f9e7eeb4dd
+    - uuid: 71ea7c36f5b24050965c65f9e7eeb4dd
       name: 'ros-fleet: Git push pending'
       type: DEPENDENT
       key: rosfleet.git.needs_push
@@ -374,13 +392,14 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.needs_push
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Boolean
       tags:
       - tag: component
         value: git
-    - uuid: 579ee0e112215cdd83d7db9947b6211f
+    - uuid: 579ee0e112214cdd83d7db9947b6211f
       name: 'ros-fleet: Git last commit time'
       type: DEPENDENT
       key: rosfleet.git.last_commit_at
@@ -392,11 +411,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.last_commit_at
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: git
-    - uuid: 9833718c48cc5cf9a3b9b5565c667e6e
+    - uuid: 9833718c48cc4cf9a3b9b5565c667e6e
       name: 'ros-fleet: Git last push time'
       type: DEPENDENT
       key: rosfleet.git.last_push_at
@@ -408,11 +428,12 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.last_push_at
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: git
-    - uuid: 56140c0d527859c4a6b8b51d64e76b68
+    - uuid: 56140c0d527849c4a6b8b51d64e76b68
       name: 'ros-fleet: Git error state'
       type: DEPENDENT
       key: rosfleet.git.has_error
@@ -423,13 +444,14 @@ zabbix_export:
       - type: JSONPATH
         parameters:
         - $.git.has_error
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       valuemap:
         name: ros-fleet Boolean
       tags:
       - tag: component
         value: git
-    - uuid: 7cdd2129aeaf55f88f669ae5f97a501b
+    - uuid: 7cdd2129aeaf45f88f669ae5f97a501b
       name: 'ros-fleet: Git last error'
       type: DEPENDENT
       key: rosfleet.git.last_error
@@ -445,12 +467,13 @@ zabbix_export:
       - type: DISCARD_UNCHANGED_HEARTBEAT
         parameters:
         - 1h
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       tags:
       - tag: component
         value: git
     discovery_rules:
-    - uuid: 576fa61563885da2ae32bea0df9431f3
+    - uuid: 576fa61563884da2ae32bea0df9431f3
       name: MikroTik routers discovery
       type: DEPENDENT
       key: rosfleet.routers.discovery
@@ -468,7 +491,7 @@ zabbix_export:
       lifetime: 7d
       description: Discovers all MikroTik routers configured in ros-fleet.
       item_prototypes:
-      - uuid: 092b4b82ba6159d79ba17f0ce24bf193
+      - uuid: 092b4b82ba6149d79ba17f0ce24bf193
         name: 'Router {#ROUTER.NAME}: Backup enabled'
         type: DEPENDENT
         key: rosfleet.router.enabled["{#ROUTER.NAME}"]
@@ -479,7 +502,8 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].enabled.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         valuemap:
           name: ros-fleet Boolean
         tags:
@@ -487,7 +511,7 @@ zabbix_export:
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: e363c9ba61d55bcba06e11ef4de07e14
+      - uuid: e363c9ba61d54bcba06e11ef4de07e14
         name: 'Router {#ROUTER.NAME}: Backup status'
         type: DEPENDENT
         key: rosfleet.router.status["{#ROUTER.NAME}"]
@@ -498,7 +522,8 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].status_code.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         valuemap:
           name: ros-fleet Backup Status
         tags:
@@ -506,7 +531,7 @@ zabbix_export:
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: d8969fa2bab750d28c10f143c96b686e
+      - uuid: d8969fa2bab740d28c10f143c96b686e
         name: 'Router {#ROUTER.NAME}: Device online'
         type: DEPENDENT
         key: rosfleet.router.online["{#ROUTER.NAME}"]
@@ -517,7 +542,8 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].is_online.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         valuemap:
           name: ros-fleet Device State
         tags:
@@ -525,7 +551,7 @@ zabbix_export:
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: f5aa48cfe7ee517c9c516bd714cb3345
+      - uuid: f5aa48cfe7ee417c9c516bd714cb3345
         name: 'Router {#ROUTER.NAME}: Last backup time'
         type: DEPENDENT
         key: rosfleet.router.last_backup_at["{#ROUTER.NAME}"]
@@ -537,13 +563,14 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].last_backup_at.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 61b7e7de238855cc97dc68773ba4e7b2
+      - uuid: 61b7e7de238845cc97dc68773ba4e7b2
         name: 'Router {#ROUTER.NAME}: Last backup age'
         type: DEPENDENT
         key: rosfleet.router.backup_age["{#ROUTER.NAME}"]
@@ -555,13 +582,14 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].last_backup_age_sec.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 76b1e3dd32e250979829e001c1ec3042
+      - uuid: 76b1e3dd32e240979829e001c1ec3042
         name: 'Router {#ROUTER.NAME}: RSC export size'
         type: DEPENDENT
         key: rosfleet.router.rsc_size["{#ROUTER.NAME}"]
@@ -573,13 +601,14 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].last_rsc_size.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 8d00c0e5429b5ae1b72c0cfd1aa43b69
+      - uuid: 8d00c0e5429b4ae1b72c0cfd1aa43b69
         name: 'Router {#ROUTER.NAME}: Binary backup size'
         type: DEPENDENT
         key: rosfleet.router.bin_size["{#ROUTER.NAME}"]
@@ -591,13 +620,14 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].last_bin_size.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 0a0763b9ba9b5b3dafbf0f82fc3743ac
+      - uuid: 0a0763b9ba9b4b3dafbf0f82fc3743ac
         name: 'Router {#ROUTER.NAME}: Hardware model'
         type: DEPENDENT
         key: rosfleet.router.model["{#ROUTER.NAME}"]
@@ -613,13 +643,14 @@ zabbix_export:
         - type: DISCARD_UNCHANGED_HEARTBEAT
           parameters:
           - 1h
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 64ed03f70336503ba5cd6cb2643fe63e
+      - uuid: 64ed03f70336403ba5cd6cb2643fe63e
         name: 'Router {#ROUTER.NAME}: RouterOS version'
         type: DEPENDENT
         key: rosfleet.router.firmware["{#ROUTER.NAME}"]
@@ -635,13 +666,14 @@ zabbix_export:
         - type: DISCARD_UNCHANGED_HEARTBEAT
           parameters:
           - 1h
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 492a4fcd2dfd5b5e998fdc588b27f3a0
+      - uuid: 492a4fcd2dfd4b5e998fdc588b27f3a0
         name: 'Router {#ROUTER.NAME}: Device uptime'
         type: DEPENDENT
         key: rosfleet.router.uptime["{#ROUTER.NAME}"]
@@ -657,13 +689,14 @@ zabbix_export:
         - type: DISCARD_UNCHANGED_HEARTBEAT
           parameters:
           - 1h
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 0d0a993150c158bd91f4026a1990528d
+      - uuid: 0d0a993150c148bd91f4026a1990528d
         name: 'Router {#ROUTER.NAME}: Last backup error'
         type: DEPENDENT
         key: rosfleet.router.last_error["{#ROUTER.NAME}"]
@@ -679,13 +712,14 @@ zabbix_export:
         - type: DISCARD_UNCHANGED_HEARTBEAT
           parameters:
           - 1h
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: 0c63079c261756dca08ce8ff64bb2297
+      - uuid: 0c63079c261746dca08ce8ff64bb2297
         name: 'Router {#ROUTER.NAME}: Retry pending'
         type: DEPENDENT
         key: rosfleet.router.retry_pending["{#ROUTER.NAME}"]
@@ -696,7 +730,8 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].retry_pending.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         valuemap:
           name: ros-fleet Boolean
         tags:
@@ -704,7 +739,7 @@ zabbix_export:
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
-      - uuid: a30086cb55465a73be6c04af9e4e96c2
+      - uuid: a30086cb55464a73be6c04af9e4e96c2
         name: 'Router {#ROUTER.NAME}: Retry attempts'
         type: DEPENDENT
         key: rosfleet.router.retry_attempts["{#ROUTER.NAME}"]
@@ -715,45 +750,46 @@ zabbix_export:
         - type: JSONPATH
           parameters:
           - $.routers[?(@.name=='{#ROUTER.NAME}')].retry_attempts.first()
-        master_item: *id001
+        master_item:
+          key: rosfleet.metrics.raw
         tags:
         - tag: component
           value: router
         - tag: router
           value: '{#ROUTER.NAME}'
       trigger_prototypes:
-      - uuid: f276492be5315af6b629a46382ba78c3
+      - uuid: f276492be5314af6b629a46382ba78c3
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.status["{#ROUTER.NAME}"])=3
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup failed'
         priority: AVERAGE
         description: The latest backup attempt for enabled router {#ROUTER.NAME} failed.
-      - uuid: 506fd9dade175fe58c9b04c08e4bafdb
+      - uuid: 506fd9dade174fe58c9b04c08e4bafdb
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.last_backup_at["{#ROUTER.NAME}"])>0 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.backup_age["{#ROUTER.NAME}"])>{$ROSFLEET.BACKUP.MAX_AGE}
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup is outdated'
         priority: WARNING
         description: The last backup for enabled router {#ROUTER.NAME} is older than {$ROSFLEET.BACKUP.MAX_AGE}.
-      - uuid: 7c22b86ea682577fbdd6e3d39fe63e6c
+      - uuid: 7c22b86ea682477fbdd6e3d39fe63e6c
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.status["{#ROUTER.NAME}"])=0
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup has never been executed'
         priority: INFO
         description: Enabled router {#ROUTER.NAME} has no recorded backup run yet.
-      - uuid: 3cd4274531315046bff4699d000a6c46
+      - uuid: 3cd4274531314046bff4699d000a6c46
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.online["{#ROUTER.NAME}"])=0 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.status["{#ROUTER.NAME}"])<>0
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Device is offline'
         priority: AVERAGE
         description: Enabled router {#ROUTER.NAME} could not be reached during its last connection attempt.
-      - uuid: 47607a93b7015bcb807c875e7397ef44
+      - uuid: 47607a93b7014bcb807c875e7397ef44
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"],#1)<>last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"],#2) and length(last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.firmware["{#ROUTER.NAME}"]))>0
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): RouterOS version changed'
         priority: INFO
         description: Detected a RouterOS firmware version change on {#ROUTER.NAME}.
-      - uuid: 9f6c337bffd1558ea3fe334a648b57b9
+      - uuid: 9f6c337bffd1458ea3fe334a648b57b9
         expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.status["{#ROUTER.NAME}"])=1 and (last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.rsc_size["{#ROUTER.NAME}"])=0 or last(/ros-fleet MikroTik Backup by HTTP/rosfleet.router.bin_size["{#ROUTER.NAME}"])=0)
         name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Empty backup files'
         priority: WARNING
         description: Backup reported success for {#ROUTER.NAME}, but .rsc or .backup file size is 0 bytes.
       graph_prototypes:
-      - uuid: 0b2e4e6c4c8f562696058b28c6079832
+      - uuid: 0b2e4e6c4c8f462696058b28c6079832
         name: 'Router {#ROUTER.NAME}: Backup File Sizes'
         width: '900'
         height: '200'
@@ -768,7 +804,8 @@ zabbix_export:
           item:
             host: ros-fleet MikroTik Backup by HTTP
             key: rosfleet.router.bin_size["{#ROUTER.NAME}"]
-      master_item: *id001
+      master_item:
+        key: rosfleet.metrics.raw
       lld_macro_paths:
       - lld_macro: '{#ROUTER.NAME}'
         path: $.name
@@ -814,7 +851,7 @@ zabbix_export:
       value: CHANGE_IF_NEEDED
       description: Regex filter of router names to exclude from LLD.
     valuemaps:
-    - uuid: e25a759ac8b1587d9d2cde30d116cf9a
+    - uuid: e25a759ac8b1487d9d2cde30d116cf9a
       name: ros-fleet Backup Status
       mappings:
       - value: '0'
@@ -825,21 +862,21 @@ zabbix_export:
         newvalue: Running
       - value: '3'
         newvalue: Error
-    - uuid: 3bbeaedcedec5d52b830372ce91eb073
+    - uuid: 3bbeaedcedec4d52b830372ce91eb073
       name: ros-fleet Boolean
       mappings:
       - value: '0'
         newvalue: 'No'
       - value: '1'
         newvalue: 'Yes'
-    - uuid: ed3a3286d84552f38dd53b22bb7e96d4
+    - uuid: ed3a3286d84542f38dd53b22bb7e96d4
       name: ros-fleet Device State
       mappings:
       - value: '0'
         newvalue: Offline
       - value: '1'
         newvalue: Online
-    - uuid: 04ff0c60fd15533caf760c189944ca05
+    - uuid: 04ff0c60fd15433caf760c189944ca05
       name: ros-fleet Service State
       mappings:
       - value: '0'
@@ -847,18 +884,18 @@ zabbix_export:
       - value: '1'
         newvalue: Up
   triggers:
-  - uuid: add055954dfe5b3fbfad1efceefa3450
+  - uuid: add055954dfe4b3fbfad1efceefa3450
     expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.git.enabled)=1 and last(/ros-fleet MikroTik Backup by HTTP/rosfleet.git.has_error)=1
     name: 'ros-fleet: Git synchronization error'
     priority: WARNING
     description: Git repository versioning is enabled and reported a synchronization error. Check rosfleet.git.last_error.
-  - uuid: 7fc35fd19a1e5628ae7bb831e37d159b
+  - uuid: 7fc35fd19a1e4628ae7bb831e37d159b
     expression: last(/ros-fleet MikroTik Backup by HTTP/rosfleet.git.enabled)=1 and min(/ros-fleet MikroTik Backup by HTTP/rosfleet.git.needs_push,{$ROSFLEET.GIT.UNPUSHED.PERIOD})=1
     name: 'ros-fleet: Git repository has unpushed commits'
     priority: WARNING
     description: Local Git commits have remained unpushed for at least {$ROSFLEET.GIT.UNPUSHED.PERIOD}.
   graphs:
-  - uuid: c27d15623f9f59f6a28048901f9af435
+  - uuid: c27d15623f9f49f6a28048901f9af435
     name: 'ros-fleet: Backup Status Overview'
     width: '900'
     height: '200'
