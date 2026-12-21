@@ -2,7 +2,7 @@
 
 ## Current Status & Focus
 - **Последние изменения в проекте:**
-  - **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые YAML-шаблоны, ветка `feat/zabbix-integration`):**
+  - **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые YAML-шаблоны, ветка `feat/zabbix-integration`, версия `2.6.0`):**
     - В `internal/config/config.go` добавлены структуры `ZabbixConfig` и `ZabbixTrapperConfig` (`zabbix.enabled`, `zabbix.api_token` с fallback на env `ZABBIX_API_TOKEN`/`ROS_FLEET_ZABBIX_TOKEN`, `zabbix.trapper.{enabled,server,host,item_key,timeout_sec}`). Схема конфигурации сохранена на `CurrentConfigVersion = 3`. Добавлен пример в `config.example.json` (рабочий `config.json` не изменялся).
     - Создан пакет `internal/zabbix` (только stdlib + внутренние пакеты, без новых внешних зависимостей):
       - `metrics.go`: zero-leak снимок `MetricsPayload` (без `omitempty`, не-nil отсортированный `routers`, `last_backup_age_sec >= 0`, сводка `SummaryMetrics` по `enabled` устройствам, коды статусов `0..3`).
