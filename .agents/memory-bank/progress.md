@@ -68,6 +68,13 @@
 - [x] **Переход на версию v2.2.0**: обновление `Makefile` и создание тега `v2.2.0`.
 - [x] **Переход на версию v2.4.0**: обновление `Makefile` (`VERSION ?= 2.4.0`) и создание тега `v2.4.0` с поддержкой Zero-Leak Sensitive Data Protection для всех учетных данных и паролей.
 - [x] **Периодический retry резервного копирования при ошибках (`v2.5.0`)**: конфигурация `retry.max_attempts` (по умолчанию `5`) и `retry.interval_minutes` (по умолчанию `60`), фоновый цикл `Runner.StartRetryLoop`, тесты и тег `v2.5.0`.
+- [x] **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые YAML-шаблоны, ветка `feat/zabbix-integration`)**:
+  - Секция `zabbix` в `config.json` (без повышения `CurrentConfigVersion = 3`), поддержка `ZABBIX_API_TOKEN`/`ROS_FLEET_ZABBIX_TOKEN`.
+  - Новый пакет `internal/zabbix` (`metrics.go`, `sender.go`, тесты и валидатор шаблонов `template_test.go`).
+  - Эндпоинт `GET /api/zabbix/metrics` в `internal/web` с защитой по `X-Zabbix-Token`/`Bearer` или fallback на Basic Auth.
+  - Push метрик по протоколу `ZBXD\x01` из `internal/runner` после `Run`, `RunSingle` и `processDueRetries`.
+  - Два готовых шаблона Zabbix 6.0 с уникальными UUID: `zabbix/template_ros_fleet_http.yaml` и `zabbix/template_ros_fleet_trapper.yaml`.
+  - Документация в `README.md`.
 - [x] **Автоматическая синхронизация прав томов Docker (`su-exec` & `docker-entrypoint.sh`)**:
   - Устранена проблема владения директориями бэкапов `root:root` при первом старте Docker Compose.
   - Входной скрипт `docker-entrypoint.sh` с `su-exec` проверяет и исправляет права смонтированных каталогов (`/app/backups`, `/app/state.json`, `/home/rosfleet`) и безопасно сбрасывает привилегии до `rosfleet`.

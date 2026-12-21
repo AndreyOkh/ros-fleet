@@ -1022,5 +1022,160 @@ func TestSecretsNotLeakedInWebUIAndPreservedOnEdit(t *testing.T) {
 	}
 }
 
+func TestZabbixMetricsEndpoint(t *testing.T) {
+	makeServer := func(t *testing.T, authUser, authPass, zbxBlock string) *Server {
+		t.Helper()
+		tempDir := t.TempDir()
+		cfgFile := filepath.Join(tempDir, "config.json")
+		stateFile := filepath.Join(tempDir, "state.json")
+
+		cfgJSON := `{
+			"config_version": 3,
+			"binary_backup_dir": "` + filepath.Join(tempDir, "bin") + `",
+			"export_dir": "` + filepath.Join(tempDir, "exp") + `",
+			"state_file": "` + stateFile + `",
+			"defaults": {
+				"port": 22,
+				"user": "admin",
+				"password": "SUPER_SECRET_PASSWORD_123"
+			},
+			"web": {
+				"enabled": true,
+				"listen_addr": ":8080",
+				"ssl_enabled": false,
+				"auth_user": "` + authUser + `",
+				"auth_password": "` + authPass + `"
+			},
+			"zabbix": ` + zbxBlock + `,
+			"routers": [
+				{"name": "Router-Zbx", "host": "10.1.2.3"}
+			]
+		}`
+		if err := os.WriteFile(cfgFile, []byte(cfgJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfgMgr, err := config.NewManager(cfgFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stateMgr, err := state.NewManager(stateFile, slog.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		stateMgr.InitFromConfig(cfgMgr.Get().Routers, cfgMgr.Get().Defaults)
+		run := runner.New(cfgMgr, stateMgr, slog.Default())
+		sched, err := scheduler.New(cfgMgr.Get().Schedule.Times, cfgMgr.Get().Schedule.Timezone, slog.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv, err := NewServer(cfgMgr, run, stateMgr, sched, nil, slog.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return srv
+	}
+
+	t.Run("disabled returns 404", func(t *testing.T) {
+		srv := makeServer(t, "", "", `{"enabled": false}`)
+		req := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		rr := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rr.Code, rr.Body.String())
+		}
+	})
+
+	t.Run("enabled open returns 200 zero-leak JSON", func(t *testing.T) {
+		srv := makeServer(t, "", "", `{"enabled": true}`)
+		req := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		rr := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rr.Code)
+		}
+		if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("Content-Type = %q, want application/json", ct)
+		}
+		body := rr.Body.String()
+		if !strings.Contains(body, `"Router-Zbx"`) {
+			t.Errorf("expected Router-Zbx in response, got: %s", body)
+		}
+		if strings.Contains(body, "SUPER_SECRET_PASSWORD_123") {
+			t.Errorf("response leaked password!")
+		}
+	})
+
+	t.Run("enabled with api_token bypasses Basic Auth and enforces token", func(t *testing.T) {
+		const token = "my-secret-zbx-token"
+		srv := makeServer(t, "admin", "webpass", `{"enabled": true, "api_token": "`+token+`"}`)
+
+		// Missing token -> 401
+		reqNoTok := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		rrNoTok := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrNoTok, reqNoTok)
+		if rrNoTok.Code != http.StatusUnauthorized {
+			t.Errorf("missing token status = %d, want 401", rrNoTok.Code)
+		}
+
+		// Wrong token -> 401
+		reqBad := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		reqBad.Header.Set("X-Zabbix-Token", "wrong")
+		rrBad := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrBad, reqBad)
+		if rrBad.Code != http.StatusUnauthorized {
+			t.Errorf("wrong token status = %d, want 401", rrBad.Code)
+		}
+
+		// Valid X-Zabbix-Token -> 200 (no Basic Auth required)
+		reqTok := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		reqTok.Header.Set("X-Zabbix-Token", token)
+		rrTok := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrTok, reqTok)
+		if rrTok.Code != http.StatusOK {
+			t.Errorf("X-Zabbix-Token status = %d, want 200", rrTok.Code)
+		}
+		if strings.Contains(rrTok.Body.String(), token) || strings.Contains(rrTok.Body.String(), "webpass") {
+			t.Errorf("response leaked token or web password!")
+		}
+
+		// Valid Authorization: Bearer -> 200
+		reqBearer := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		reqBearer.Header.Set("Authorization", "Bearer "+token)
+		rrBearer := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrBearer, reqBearer)
+		if rrBearer.Code != http.StatusOK {
+			t.Errorf("Bearer token status = %d, want 200", rrBearer.Code)
+		}
+
+		// Dashboard root still requires Basic Auth
+		reqRoot := httptest.NewRequest(http.MethodGet, "/", nil)
+		reqRoot.Header.Set("X-Zabbix-Token", token)
+		rrRoot := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrRoot, reqRoot)
+		if rrRoot.Code != http.StatusUnauthorized {
+			t.Errorf("GET / with only Zabbix token status = %d, want 401", rrRoot.Code)
+		}
+	})
+
+	t.Run("enabled without api_token falls back to Basic Auth", func(t *testing.T) {
+		srv := makeServer(t, "admin", "webpass", `{"enabled": true}`)
+
+		reqNoAuth := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		rrNoAuth := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrNoAuth, reqNoAuth)
+		if rrNoAuth.Code != http.StatusUnauthorized {
+			t.Errorf("no auth status = %d, want 401", rrNoAuth.Code)
+		}
+
+		reqAuth := httptest.NewRequest(http.MethodGet, "/api/zabbix/metrics", nil)
+		reqAuth.SetBasicAuth("admin", "webpass")
+		rrAuth := httptest.NewRecorder()
+		srv.httpServer.Handler.ServeHTTP(rrAuth, reqAuth)
+		if rrAuth.Code != http.StatusOK {
+			t.Errorf("basic auth status = %d, want 200", rrAuth.Code)
+		}
+	})
+}
+
 
 

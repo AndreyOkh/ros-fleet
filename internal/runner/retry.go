@@ -9,6 +9,7 @@ import (
 	"github.com/AndreyOkh/ros-fleet/internal/config"
 	"github.com/AndreyOkh/ros-fleet/internal/gitrepo"
 	"github.com/AndreyOkh/ros-fleet/internal/storage"
+	"github.com/AndreyOkh/ros-fleet/internal/zabbix"
 )
 
 type retryEntry struct {
@@ -65,6 +66,24 @@ func (r *Runner) PendingRetries() int {
 	r.retryMu.Lock()
 	defer r.retryMu.Unlock()
 	return len(r.retryQueue)
+}
+
+// RetrySnapshots returns a snapshot of pending retry entries keyed by router name.
+func (r *Runner) RetrySnapshots() map[string]zabbix.RetryInfo {
+	r.retryMu.Lock()
+	defer r.retryMu.Unlock()
+
+	if len(r.retryQueue) == 0 {
+		return nil
+	}
+	res := make(map[string]zabbix.RetryInfo, len(r.retryQueue))
+	for name, entry := range r.retryQueue {
+		res[name] = zabbix.RetryInfo{
+			Pending:  true,
+			Attempts: entry.attempts,
+		}
+	}
+	return res
 }
 
 // StartRetryLoop periodically retries routers whose backups failed until they succeed,
@@ -263,5 +282,9 @@ func (r *Runner) processDueRetries(ctx context.Context) {
 		if _, gitErr := repo.CommitAndPush(ctx); gitErr != nil {
 			r.logger.Warn("Git commit/push after retry encountered error", slog.Any("error", gitErr))
 		}
+	}
+
+	if ctx.Err() == nil {
+		r.pushZabbixMetrics(ctx, cfg, r.IsRunning())
 	}
 }

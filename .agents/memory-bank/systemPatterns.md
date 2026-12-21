@@ -16,7 +16,8 @@ internal/
 ├── storage/           --> Управление бинарными бэкапами и ротация по retention_days
 ├── updater/           --> GitHub releases client, SemVer, Docker detection, Linux self-update
 ├── version/           --> Гибридное версионирование (ReadBuildInfo + -ldflags)
-└── web/               --> Встроенный HTMX Web UI (embed.FS, SSE / Polling, Basic Auth)
+├── web/               --> Встроенный HTMX Web UI (embed.FS, SSE / Polling, Basic Auth, Zabbix HTTP API)
+└── zabbix/            --> Zero-leak снимок метрик и нативный TCP-клиент Zabbix Sender/Trapper (ZBXD\x01)
 ```
 
 ## Key Technical Patterns
@@ -61,3 +62,8 @@ internal/
    - Мультиплексирующий `net.Listener` (`splitListener`) с `bufio.Reader.Peek(1)`: байт `0x16` (TLS) передается в TLS-стек, а открытый HTTP-трафик перенаправляется `HTTP/1.1 308 Permanent Redirect` на `https://<Host><RequestURI>` на том же самом порту без падений с `400 Bad Request`.
    - Принудительный заголовок HSTS (`Strict-Transport-Security: max-age=31536000; includeSubDomains`).
    - Управление шифрованием исключительно со стороны сервера (`config.json` / CLI-флаг `-ssl`).
+11. **Двухрежимная интеграция с Zabbix (`internal/zabbix`, `zabbix/`):**
+    - Pull-режим: `GET /api/zabbix/metrics` с защитой по токену (`X-Zabbix-Token` / `Authorization: Bearer`, `subtle.ConstantTimeCompare`, обход Basic Auth только при включенном Zabbix и непустом `api_token`) или fallback на Basic Auth.
+    - Push-режим: встроенный клиент нативного протокола Zabbix Sender (`ZBXD\x01` + uint64 LE + JSON) без внешних зависимостей; отправка после `Runner.Run`, `Runner.RunSingle` и `processDueRetries`.
+    - Единый контракт JSON без `omitempty` и с гарантированно неотрицательным `last_backup_age_sec` для стабильного JSONPath-парсинга и LLD в Zabbix 6.0 / 6.4 / 7.0+.
+    - Два готовых шаблона с полностью независимыми UUID (`template_ros_fleet_http.yaml`, `template_ros_fleet_trapper.yaml`).

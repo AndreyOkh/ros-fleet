@@ -1,0 +1,871 @@
+zabbix_export:
+  version: '6.0'
+  date: '2026-12-21T00:00:00Z'
+  groups:
+  - uuid: a571c0d144b14fd4a87a9d9b2aa9fcd6
+    name: Templates/Applications
+  templates:
+  - uuid: 34b6b8f348305ab9b37541fac87da0d7
+    template: ros-fleet MikroTik Backup by Trapper
+    name: ros-fleet MikroTik Backup by Trapper
+    description: Monitoring template for ros-fleet MikroTik RouterOS backup service via Zabbix Trapper/Sender (native ZBXD TCP protocol, port 10051). Ideal for -once cron mode and isolated networks. Includes service health, backup summary, Git sync status, and Low-Level Discovery (LLD) for all configured routers.
+    groups:
+    - name: Templates/Applications
+    items:
+    - uuid: bd81093f18b45945a26185df7ff509f1
+      name: 'ros-fleet: Raw metrics JSON'
+      type: TRAP
+      key: rosfleet.metrics
+      delay: '0'
+      history: '0'
+      trends: '0'
+      value_type: TEXT
+      description: Master trapper item receiving JSON metrics snapshots from ros-fleet via Zabbix sender protocol.
+      tags:
+      - tag: component
+        value: raw
+    - uuid: 75d500e633fc5671b8062357f33c0eba
+      name: 'ros-fleet: Service availability'
+      type: DEPENDENT
+      key: rosfleet.service.up
+      delay: '0'
+      history: 7d
+      description: Availability of ros-fleet metrics reporting (1 = up).
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.up
+      master_item: &id001
+        key: rosfleet.metrics
+      valuemap:
+        name: ros-fleet Service State
+      tags:
+      - tag: component
+        value: service
+      triggers:
+      - uuid: f8677b3f9e6257e09ba08115033f07f4
+        expression: nodata(/ros-fleet MikroTik Backup by Trapper/rosfleet.service.up,{$ROSFLEET.NODATA.PERIOD})=1
+        name: 'ros-fleet: Service is unavailable or no data received'
+        priority: HIGH
+        description: No metrics have been received from ros-fleet within {$ROSFLEET.NODATA.PERIOD}.
+    - uuid: b0864dc17ca65c35ba52c5536da3b3bb
+      name: 'ros-fleet: Version'
+      type: DEPENDENT
+      key: rosfleet.service.version
+      delay: '0'
+      history: 7d
+      trends: '0'
+      value_type: CHAR
+      description: Current running version of ros-fleet.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.version
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      master_item: *id001
+      tags:
+      - tag: component
+        value: service
+    - uuid: 926c9519210255e690a874dab9a6d540
+      name: 'ros-fleet: Uptime'
+      type: DEPENDENT
+      key: rosfleet.service.uptime
+      delay: '0'
+      history: 7d
+      units: s
+      description: Elapsed uptime of the ros-fleet process in seconds.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.uptime_sec
+      master_item: *id001
+      tags:
+      - tag: component
+        value: service
+    - uuid: 75d44bcbfdb052e59d078602daf4a25b
+      name: 'ros-fleet: Backup job running'
+      type: DEPENDENT
+      key: rosfleet.service.backup_running
+      delay: '0'
+      history: 7d
+      description: Whether a bulk backup run is currently active (0 = idle, 1 = running).
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.backup_running
+      master_item: *id001
+      valuemap:
+        name: ros-fleet Boolean
+      tags:
+      - tag: component
+        value: service
+    - uuid: 8282afed5acb5744bd5a7afc7d3f7f0f
+      name: 'ros-fleet: Pending retries'
+      type: DEPENDENT
+      key: rosfleet.service.pending_retries
+      delay: '0'
+      history: 7d
+      description: Number of routers currently queued for periodic backup retry.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.pending_retries
+      master_item: *id001
+      tags:
+      - tag: component
+        value: service
+    - uuid: 7addebb168df5635ad849e6fb79a581c
+      name: 'ros-fleet: Next scheduled run'
+      type: DEPENDENT
+      key: rosfleet.service.next_run_at
+      delay: '0'
+      history: 7d
+      units: unixtime
+      description: Unix timestamp of the next scheduled backup run (0 if not scheduled).
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.next_run_at
+      master_item: *id001
+      tags:
+      - tag: component
+        value: service
+    - uuid: 3d06e6c071765dadb40cc4133d5852d4
+      name: 'ros-fleet: Update available'
+      type: DEPENDENT
+      key: rosfleet.service.update_available
+      delay: '0'
+      history: 7d
+      description: Whether a newer ros-fleet release is available on GitHub.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.update_available
+      master_item: *id001
+      valuemap:
+        name: ros-fleet Boolean
+      tags:
+      - tag: component
+        value: service
+      triggers:
+      - uuid: c192ca8b4d515271838e7eccec0f30e8
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.service.update_available)=1
+        name: 'ros-fleet: New application version is available'
+        priority: INFO
+        description: A newer release of ros-fleet is available. Check rosfleet.service.latest_version for details.
+    - uuid: bd35a5aa35d45b07906cfd2bd97d4095
+      name: 'ros-fleet: Latest available version'
+      type: DEPENDENT
+      key: rosfleet.service.latest_version
+      delay: '0'
+      history: 7d
+      trends: '0'
+      value_type: CHAR
+      description: Latest release tag reported by ros-fleet update checker.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.service.latest_version
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      master_item: *id001
+      tags:
+      - tag: component
+        value: service
+    - uuid: 96c0bd8103675a3eb01293a45e3e7328
+      name: 'ros-fleet: Total routers'
+      type: DEPENDENT
+      key: rosfleet.summary.total_routers
+      delay: '0'
+      history: 7d
+      description: Total number of configured routers.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.total_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: 7e17a5046bab54cfb7029f76545dc1cc
+      name: 'ros-fleet: Enabled routers'
+      type: DEPENDENT
+      key: rosfleet.summary.enabled_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers included in backup runs.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.enabled_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: d19f9beb94e552d9b16e305c3cc19102
+      name: 'ros-fleet: Disabled routers'
+      type: DEPENDENT
+      key: rosfleet.summary.disabled_routers
+      delay: '0'
+      history: 7d
+      description: Number of disabled routers excluded from backup runs.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.disabled_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: 5a4a11b4487d53c2b29e590b27b5a799
+      name: 'ros-fleet: Online enabled routers'
+      type: DEPENDENT
+      key: rosfleet.summary.online_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers currently marked online.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.online_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: 3590c9373d94564b97e84c667dea2d1f
+      name: 'ros-fleet: Offline enabled routers'
+      type: DEPENDENT
+      key: rosfleet.summary.offline_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers currently marked offline.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.offline_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: dcd630e6d22f55fdb9cad4ec1c3dcd26
+      name: 'ros-fleet: Successful backups'
+      type: DEPENDENT
+      key: rosfleet.summary.success_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers whose last backup succeeded.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.success_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: abb1b8c8835051168aaee2e2577614cc
+      name: 'ros-fleet: Running backups'
+      type: DEPENDENT
+      key: rosfleet.summary.running_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers with a backup currently running.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.running_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: 32f9f630737b5e5cb949ce682ec3838a
+      name: 'ros-fleet: Never backed up routers'
+      type: DEPENDENT
+      key: rosfleet.summary.never_run_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers that have never been backed up.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.never_run_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+    - uuid: 37f08f8533c85b4e882c06ba833573d7
+      name: 'ros-fleet: Failed backups'
+      type: DEPENDENT
+      key: rosfleet.summary.failed_routers
+      delay: '0'
+      history: 7d
+      description: Number of enabled routers whose last backup failed.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.summary.failed_routers
+      master_item: *id001
+      tags:
+      - tag: component
+        value: summary
+      triggers:
+      - uuid: aa34600d4084546b81c559ca9017e523
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.summary.failed_routers)>={$ROSFLEET.FAILED.HIGH}
+        name: 'ros-fleet: Multiple router backups failed'
+        priority: HIGH
+        description: At least {$ROSFLEET.FAILED.HIGH} enabled routers failed their last backup.
+      - uuid: 481aac47492a506197834e7d2ffa8394
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.summary.failed_routers)>0
+        name: 'ros-fleet: One or more router backups failed'
+        priority: AVERAGE
+        description: At least one enabled router failed its last backup.
+        dependencies:
+        - name: 'ros-fleet: Multiple router backups failed'
+          expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.summary.failed_routers)>={$ROSFLEET.FAILED.HIGH}
+    - uuid: 6bde68530bf253978cc7122acb865149
+      name: 'ros-fleet: Git enabled'
+      type: DEPENDENT
+      key: rosfleet.git.enabled
+      delay: '0'
+      history: 7d
+      description: Whether Git versioning of .rsc exports is enabled.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.enabled
+      master_item: *id001
+      valuemap:
+        name: ros-fleet Boolean
+      tags:
+      - tag: component
+        value: git
+    - uuid: 0145e708688855cc971e768a157498e9
+      name: 'ros-fleet: Git commits ahead'
+      type: DEPENDENT
+      key: rosfleet.git.ahead
+      delay: '0'
+      history: 7d
+      description: Number of local commits not yet pushed to remote repository.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.ahead
+      master_item: *id001
+      tags:
+      - tag: component
+        value: git
+    - uuid: 1e7d17d20e7d5e0a96ca4f4475f2ec32
+      name: 'ros-fleet: Git push pending'
+      type: DEPENDENT
+      key: rosfleet.git.needs_push
+      delay: '0'
+      history: 7d
+      description: Whether the export repository has unpushed commits.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.needs_push
+      master_item: *id001
+      valuemap:
+        name: ros-fleet Boolean
+      tags:
+      - tag: component
+        value: git
+    - uuid: 0318dfcca59150bba56161500ae662cc
+      name: 'ros-fleet: Git last commit time'
+      type: DEPENDENT
+      key: rosfleet.git.last_commit_at
+      delay: '0'
+      history: 7d
+      units: unixtime
+      description: Unix timestamp of the latest Git commit (0 if none).
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.last_commit_at
+      master_item: *id001
+      tags:
+      - tag: component
+        value: git
+    - uuid: 8ca3f3ebb2705c22a1eeae36576a68f2
+      name: 'ros-fleet: Git last push time'
+      type: DEPENDENT
+      key: rosfleet.git.last_push_at
+      delay: '0'
+      history: 7d
+      units: unixtime
+      description: Unix timestamp of the latest successful Git push (0 if none).
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.last_push_at
+      master_item: *id001
+      tags:
+      - tag: component
+        value: git
+    - uuid: f47baba974255f21883103a506930057
+      name: 'ros-fleet: Git error state'
+      type: DEPENDENT
+      key: rosfleet.git.has_error
+      delay: '0'
+      history: 7d
+      description: Whether Git synchronization currently reports an error.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.has_error
+      master_item: *id001
+      valuemap:
+        name: ros-fleet Boolean
+      tags:
+      - tag: component
+        value: git
+    - uuid: 30a41e0938d1522f96da1fec0ac5389e
+      name: 'ros-fleet: Git last error'
+      type: DEPENDENT
+      key: rosfleet.git.last_error
+      delay: '0'
+      history: 7d
+      trends: '0'
+      value_type: TEXT
+      description: Last Git synchronization error message.
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.git.last_error
+      - type: DISCARD_UNCHANGED_HEARTBEAT
+        parameters:
+        - 1h
+      master_item: *id001
+      tags:
+      - tag: component
+        value: git
+    discovery_rules:
+    - uuid: 07885892149258678fcd18e305ddd16e
+      name: MikroTik routers discovery
+      type: DEPENDENT
+      key: rosfleet.routers.discovery
+      delay: '0'
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#ROUTER.NAME}'
+          value: '{$ROSFLEET.ROUTER.NAME.MATCHES}'
+          formulaid: A
+        - macro: '{#ROUTER.NAME}'
+          value: '{$ROSFLEET.ROUTER.NAME.NOT_MATCHES}'
+          operator: NOT_MATCHES_REGEX
+          formulaid: B
+      lifetime: 7d
+      description: Discovers all MikroTik routers configured in ros-fleet.
+      item_prototypes:
+      - uuid: af49b3f29b5d5261a9703fc1329f5a23
+        name: 'Router {#ROUTER.NAME}: Backup enabled'
+        type: DEPENDENT
+        key: rosfleet.router.enabled["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        description: Whether backup is enabled for this router.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].enabled.first()
+        master_item: *id001
+        valuemap:
+          name: ros-fleet Boolean
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 7bfcfb725c3c520ca3d778bf825fb4cb
+        name: 'Router {#ROUTER.NAME}: Backup status'
+        type: DEPENDENT
+        key: rosfleet.router.status["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        description: Last backup status (0 = never, 1 = success, 2 = running, 3 = error).
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].status_code.first()
+        master_item: *id001
+        valuemap:
+          name: ros-fleet Backup Status
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 37c9d1a41f6e5752842eb7a91bfc3488
+        name: 'Router {#ROUTER.NAME}: Device online'
+        type: DEPENDENT
+        key: rosfleet.router.online["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        description: Whether the device was reachable on the last check.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].is_online.first()
+        master_item: *id001
+        valuemap:
+          name: ros-fleet Device State
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: cc70c6744f7150ee9a673a5ae7f78935
+        name: 'Router {#ROUTER.NAME}: Last backup time'
+        type: DEPENDENT
+        key: rosfleet.router.last_backup_at["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        units: unixtime
+        description: Unix timestamp of the last backup attempt (0 if never).
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].last_backup_at.first()
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: eb2bcf2c1beb56b99a6dab2d3d439d2d
+        name: 'Router {#ROUTER.NAME}: Last backup age'
+        type: DEPENDENT
+        key: rosfleet.router.backup_age["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        units: s
+        description: Seconds elapsed since the last backup attempt (0 if never).
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].last_backup_age_sec.first()
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 466b9e13b99a566e8a429526bdf90e63
+        name: 'Router {#ROUTER.NAME}: RSC export size'
+        type: DEPENDENT
+        key: rosfleet.router.rsc_size["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        units: B
+        description: Size of the latest .rsc text export file.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].last_rsc_size.first()
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: e7dd078bad175b5f96bf0a546cd1e306
+        name: 'Router {#ROUTER.NAME}: Binary backup size'
+        type: DEPENDENT
+        key: rosfleet.router.bin_size["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        units: B
+        description: Size of the latest .backup binary file.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].last_bin_size.first()
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 609a95328f9354e6a1b2c84ed1f494f9
+        name: 'Router {#ROUTER.NAME}: Hardware model'
+        type: DEPENDENT
+        key: rosfleet.router.model["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        trends: '0'
+        value_type: CHAR
+        description: Detected MikroTik RouterBOARD/hardware model.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].model.first()
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 1d099891a09c52d3b2d7a80b9927abba
+        name: 'Router {#ROUTER.NAME}: RouterOS version'
+        type: DEPENDENT
+        key: rosfleet.router.firmware["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        trends: '0'
+        value_type: CHAR
+        description: Detected RouterOS firmware version.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].firmware.first()
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 2d771348e9945e7480510892f369549e
+        name: 'Router {#ROUTER.NAME}: Device uptime'
+        type: DEPENDENT
+        key: rosfleet.router.uptime["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        trends: '0'
+        value_type: CHAR
+        description: RouterOS uptime string reported during telemetry refresh.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].uptime.first()
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: f3c9ff6d875850ffbef7b0c8b91e4f73
+        name: 'Router {#ROUTER.NAME}: Last backup error'
+        type: DEPENDENT
+        key: rosfleet.router.last_error["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        trends: '0'
+        value_type: TEXT
+        description: Error message from the last failed backup attempt.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].last_error.first()
+        - type: DISCARD_UNCHANGED_HEARTBEAT
+          parameters:
+          - 1h
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: 1f29fe05496b5e4890d5ccd32d44976b
+        name: 'Router {#ROUTER.NAME}: Retry pending'
+        type: DEPENDENT
+        key: rosfleet.router.retry_pending["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        description: Whether this router is currently queued for automatic backup retry.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].retry_pending.first()
+        master_item: *id001
+        valuemap:
+          name: ros-fleet Boolean
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      - uuid: ce3c892c0f40569c967bf305d11b4820
+        name: 'Router {#ROUTER.NAME}: Retry attempts'
+        type: DEPENDENT
+        key: rosfleet.router.retry_attempts["{#ROUTER.NAME}"]
+        delay: '0'
+        history: 7d
+        description: Number of failed automatic retry attempts made so far.
+        preprocessing:
+        - type: JSONPATH
+          parameters:
+          - $.routers[?(@.name=='{#ROUTER.NAME}')].retry_attempts.first()
+        master_item: *id001
+        tags:
+        - tag: component
+          value: router
+        - tag: router
+          value: '{#ROUTER.NAME}'
+      trigger_prototypes:
+      - uuid: c75ca2544ba45fe297d42c8cae06bb13
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.status["{#ROUTER.NAME}"])=3
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup failed'
+        priority: AVERAGE
+        description: The latest backup attempt for enabled router {#ROUTER.NAME} failed.
+      - uuid: 6bc0ad0f47735197a18df8dcc96bc362
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.last_backup_at["{#ROUTER.NAME}"])>0 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.backup_age["{#ROUTER.NAME}"])>{$ROSFLEET.BACKUP.MAX_AGE}
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup is outdated'
+        priority: WARNING
+        description: The last backup for enabled router {#ROUTER.NAME} is older than {$ROSFLEET.BACKUP.MAX_AGE}.
+      - uuid: 95a7ae1dd8ab56f29a8d87ee6da22da1
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.status["{#ROUTER.NAME}"])=0
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Backup has never been executed'
+        priority: INFO
+        description: Enabled router {#ROUTER.NAME} has no recorded backup run yet.
+      - uuid: 925a91b670d355db9fdb143f07d02975
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.online["{#ROUTER.NAME}"])=0 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.status["{#ROUTER.NAME}"])<>0
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Device is offline'
+        priority: AVERAGE
+        description: Enabled router {#ROUTER.NAME} could not be reached during its last connection attempt.
+      - uuid: 1d38d58e3b08529aa90cc7f846bf5fcd
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.firmware["{#ROUTER.NAME}"],#1)<>last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.firmware["{#ROUTER.NAME}"],#2) and length(last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.firmware["{#ROUTER.NAME}"]))>0
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): RouterOS version changed'
+        priority: INFO
+        description: Detected a RouterOS firmware version change on {#ROUTER.NAME}.
+      - uuid: f28f5167fe2d55bda206ea28f31a077c
+        expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.enabled["{#ROUTER.NAME}"])=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.status["{#ROUTER.NAME}"])=1 and (last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.rsc_size["{#ROUTER.NAME}"])=0 or last(/ros-fleet MikroTik Backup by Trapper/rosfleet.router.bin_size["{#ROUTER.NAME}"])=0)
+        name: 'Router {#ROUTER.NAME} ({#ROUTER.HOST}): Empty backup files'
+        priority: WARNING
+        description: Backup reported success for {#ROUTER.NAME}, but .rsc or .backup file size is 0 bytes.
+      graph_prototypes:
+      - uuid: 8604e64654a45b7cbc7ac557a403340a
+        name: 'Router {#ROUTER.NAME}: Backup File Sizes'
+        width: '900'
+        height: '200'
+        graph_items:
+        - sortorder: '0'
+          color: 1A7C11
+          item:
+            host: ros-fleet MikroTik Backup by Trapper
+            key: rosfleet.router.rsc_size["{#ROUTER.NAME}"]
+        - sortorder: '1'
+          color: 2774A4
+          item:
+            host: ros-fleet MikroTik Backup by Trapper
+            key: rosfleet.router.bin_size["{#ROUTER.NAME}"]
+      master_item: *id001
+      lld_macro_paths:
+      - lld_macro: '{#ROUTER.NAME}'
+        path: $.name
+      - lld_macro: '{#ROUTER.HOST}'
+        path: $.host
+      - lld_macro: '{#ROUTER.MODEL}'
+        path: $.model
+      - lld_macro: '{#ROUTER.ENABLED}'
+        path: $.enabled
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.routers
+    macros:
+    - macro: '{$ROSFLEET.NODATA.PERIOD}'
+      value: 26h
+      description: Period without metrics before triggering service unavailable alert.
+    - macro: '{$ROSFLEET.BACKUP.MAX_AGE}'
+      value: 26h
+      description: Maximum allowed age of a router backup before warning.
+    - macro: '{$ROSFLEET.FAILED.HIGH}'
+      value: '3'
+      description: Failed enabled router count threshold for HIGH severity alert.
+    - macro: '{$ROSFLEET.GIT.UNPUSHED.PERIOD}'
+      value: 1h
+      description: Duration Git commits may remain unpushed before warning.
+    - macro: '{$ROSFLEET.ROUTER.NAME.MATCHES}'
+      value: .*
+      description: Regex filter of router names to include in LLD.
+    - macro: '{$ROSFLEET.ROUTER.NAME.NOT_MATCHES}'
+      value: CHANGE_IF_NEEDED
+      description: Regex filter of router names to exclude from LLD.
+    valuemaps:
+    - uuid: ebcc8e50c071557aaafa2a57d943ce6c
+      name: ros-fleet Backup Status
+      mappings:
+      - value: '0'
+        newvalue: Never run
+      - value: '1'
+        newvalue: Success
+      - value: '2'
+        newvalue: Running
+      - value: '3'
+        newvalue: Error
+    - uuid: b9495d2347be57eb8814f2efb80f6325
+      name: ros-fleet Boolean
+      mappings:
+      - value: '0'
+        newvalue: 'No'
+      - value: '1'
+        newvalue: 'Yes'
+    - uuid: 18ddecd063aa5df699c03ea6e2a1d410
+      name: ros-fleet Device State
+      mappings:
+      - value: '0'
+        newvalue: Offline
+      - value: '1'
+        newvalue: Online
+    - uuid: fcd2d10f902c578d9f37723072708b22
+      name: ros-fleet Service State
+      mappings:
+      - value: '0'
+        newvalue: Down
+      - value: '1'
+        newvalue: Up
+  triggers:
+  - uuid: 1640fedb0a8b59c3a1c421268e0d2f24
+    expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.git.enabled)=1 and last(/ros-fleet MikroTik Backup by Trapper/rosfleet.git.has_error)=1
+    name: 'ros-fleet: Git synchronization error'
+    priority: WARNING
+    description: Git repository versioning is enabled and reported a synchronization error. Check rosfleet.git.last_error.
+  - uuid: a40aad69d62b5ccbb7ddc55bf31b8415
+    expression: last(/ros-fleet MikroTik Backup by Trapper/rosfleet.git.enabled)=1 and min(/ros-fleet MikroTik Backup by Trapper/rosfleet.git.needs_push,{$ROSFLEET.GIT.UNPUSHED.PERIOD})=1
+    name: 'ros-fleet: Git repository has unpushed commits'
+    priority: WARNING
+    description: Local Git commits have remained unpushed for at least {$ROSFLEET.GIT.UNPUSHED.PERIOD}.
+  graphs:
+  - uuid: e711fecc264351ceb53ac3803d3e56d3
+    name: 'ros-fleet: Backup Status Overview'
+    width: '900'
+    height: '200'
+    graph_items:
+    - sortorder: '0'
+      color: 2774A4
+      item:
+        host: ros-fleet MikroTik Backup by Trapper
+        key: rosfleet.summary.enabled_routers
+    - sortorder: '1'
+      color: 1A7C11
+      item:
+        host: ros-fleet MikroTik Backup by Trapper
+        key: rosfleet.summary.success_routers
+    - sortorder: '2'
+      color: F63100
+      item:
+        host: ros-fleet MikroTik Backup by Trapper
+        key: rosfleet.summary.failed_routers
+    - sortorder: '3'
+      color: '888888'
+      item:
+        host: ros-fleet MikroTik Backup by Trapper
+        key: rosfleet.summary.never_run_routers
+    - sortorder: '4'
+      color: F7941D
+      item:
+        host: ros-fleet MikroTik Backup by Trapper
+        key: rosfleet.summary.offline_routers

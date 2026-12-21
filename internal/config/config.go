@@ -35,6 +35,7 @@ type Config struct {
 	Web             WebConfig      `json:"web"`
 	Git             GitConfig      `json:"git"`
 	Telegram        TelegramConfig `json:"telegram"`
+	Zabbix          ZabbixConfig   `json:"zabbix"`
 	Updates         UpdatesConfig  `json:"updates"`
 	CheckUpdates    *bool          `json:"check_updates,omitempty"`
 	Routers         []RouterConfig `json:"routers"`
@@ -118,6 +119,22 @@ type TelegramConfig struct {
 	ChatID          string `json:"chat_id"`
 	NotifyOnSuccess bool   `json:"notify_on_success"`
 	TimeoutSec      int    `json:"timeout_sec,omitempty"`
+}
+
+// ZabbixConfig holds settings for Zabbix monitoring integration (HTTP API and optional Trapper/Sender push).
+type ZabbixConfig struct {
+	Enabled  bool                `json:"enabled"`
+	APIToken string              `json:"api_token,omitempty"`
+	Trapper  ZabbixTrapperConfig `json:"trapper"`
+}
+
+// ZabbixTrapperConfig holds settings for active push via Zabbix Sender/Trapper protocol (TCP 10051).
+type ZabbixTrapperConfig struct {
+	Enabled    bool   `json:"enabled"`
+	Server     string `json:"server,omitempty"`
+	Host       string `json:"host,omitempty"`
+	ItemKey    string `json:"item_key,omitempty"`
+	TimeoutSec int    `json:"timeout_sec,omitempty"`
 }
 
 // UpdatesConfig specifies settings for automatic update checks.
@@ -564,6 +581,22 @@ func (c *Config) applyDefaults() {
 	if c.Telegram.TimeoutSec <= 0 {
 		c.Telegram.TimeoutSec = 15
 	}
+	if strings.TrimSpace(c.Zabbix.APIToken) == "" {
+		if token := os.Getenv("ZABBIX_API_TOKEN"); token != "" {
+			c.Zabbix.APIToken = token
+		} else if token := os.Getenv("ROS_FLEET_ZABBIX_TOKEN"); token != "" {
+			c.Zabbix.APIToken = token
+		}
+	}
+	if strings.TrimSpace(c.Zabbix.Trapper.Host) == "" {
+		c.Zabbix.Trapper.Host = "ros-fleet"
+	}
+	if strings.TrimSpace(c.Zabbix.Trapper.ItemKey) == "" {
+		c.Zabbix.Trapper.ItemKey = "rosfleet.metrics"
+	}
+	if c.Zabbix.Trapper.TimeoutSec == 0 {
+		c.Zabbix.Trapper.TimeoutSec = 10
+	}
 
 	for i := range c.Routers {
 		if c.Routers[i].Enabled == nil {
@@ -630,6 +663,21 @@ func (c *Config) Validate() error {
 		}
 		if strings.TrimSpace(c.Telegram.ChatID) == "" {
 			errs = append(errs, "telegram.chat_id is required when telegram.enabled is true")
+		}
+	}
+
+	if c.Zabbix.Trapper.TimeoutSec < 0 {
+		errs = append(errs, "zabbix.trapper.timeout_sec must be >= 0")
+	}
+	if c.Zabbix.Enabled && c.Zabbix.Trapper.Enabled {
+		if strings.TrimSpace(c.Zabbix.Trapper.Server) == "" {
+			errs = append(errs, "zabbix.trapper.server is required when zabbix.trapper.enabled is true")
+		}
+		if strings.TrimSpace(c.Zabbix.Trapper.Host) == "" {
+			errs = append(errs, "zabbix.trapper.host is required when zabbix.trapper.enabled is true")
+		}
+		if strings.TrimSpace(c.Zabbix.Trapper.ItemKey) == "" {
+			errs = append(errs, "zabbix.trapper.item_key is required when zabbix.trapper.enabled is true")
 		}
 	}
 

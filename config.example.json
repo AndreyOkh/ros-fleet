@@ -53,6 +53,17 @@
     "notify_on_success": true,
     "timeout_sec": 15
   },
+  "zabbix": {
+    "enabled": false,
+    "api_token": "",
+    "trapper": {
+      "enabled": false,
+      "server": "127.0.0.1:10051",
+      "host": "ros-fleet",
+      "item_key": "rosfleet.metrics",
+      "timeout_sec": 10
+    }
+  },
   "updates": {
     "enabled": true
   },

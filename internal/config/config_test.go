@@ -887,6 +887,153 @@ func TestConfigRetryOptions(t *testing.T) {
 	}
 }
 
+func TestConfigZabbixOptions(t *testing.T) {
+	tempDir := t.TempDir()
+
+	// 1. Defaults when zabbix block is omitted
+	t.Setenv("ZABBIX_API_TOKEN", "")
+	t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "")
+	defaultPath := filepath.Join(tempDir, "default.json")
+	defaultJSON := `{
+		"config_version": 3,
+		"defaults": {"user": "admin", "password": "secret"},
+		"routers": [{"name": "r1", "host": "192.168.1.1"}]
+	}`
+	if err := os.WriteFile(defaultPath, []byte(defaultJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := NewManager(defaultPath)
+	if err != nil {
+		t.Fatalf("failed to load config: %v", err)
+	}
+	cfg := mgr.Get()
+	if cfg.Zabbix.Enabled {
+		t.Errorf("expected zabbix.enabled to default to false")
+	}
+	if cfg.Zabbix.Trapper.Host != "ros-fleet" {
+		t.Errorf("default trapper host = %q, want %q", cfg.Zabbix.Trapper.Host, "ros-fleet")
+	}
+	if cfg.Zabbix.Trapper.ItemKey != "rosfleet.metrics" {
+		t.Errorf("default trapper item_key = %q, want %q", cfg.Zabbix.Trapper.ItemKey, "rosfleet.metrics")
+	}
+	if cfg.Zabbix.Trapper.TimeoutSec != 10 {
+		t.Errorf("default trapper timeout_sec = %d, want 10", cfg.Zabbix.Trapper.TimeoutSec)
+	}
+
+	// 2. Env fallback ZABBIX_API_TOKEN and ROS_FLEET_ZABBIX_TOKEN + no unknown keys
+	t.Run("env ZABBIX_API_TOKEN", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "env-token-primary")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "env-token-fallback")
+		p := filepath.Join(tempDir, "zbx_env1.json")
+		raw := `{
+			"config_version": 3,
+			"defaults": {"user": "admin", "password": "secret"},
+			"zabbix": {
+				"enabled": true,
+				"api_token": "",
+				"trapper": {
+					"enabled": true,
+					"server": "127.0.0.1:10051",
+					"host": "ros-fleet-prod",
+					"item_key": "custom.metrics",
+					"timeout_sec": 15
+				}
+			},
+			"routers": [{"name": "r1", "host": "192.168.1.1"}]
+		}`
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m, err := NewManager(p)
+		if err != nil {
+			t.Fatalf("failed to load valid zabbix config: %v", err)
+		}
+		if notice := m.GetMigrationNotice(); notice != nil && len(notice.UnknownKeys) > 0 {
+			t.Errorf("zabbix keys flagged as unknown: %v", notice.UnknownKeys)
+		}
+		got := m.Get().Zabbix
+		if got.APIToken != "env-token-primary" {
+			t.Errorf("APIToken = %q, want %q", got.APIToken, "env-token-primary")
+		}
+		if got.Trapper.Host != "ros-fleet-prod" || got.Trapper.ItemKey != "custom.metrics" || got.Trapper.TimeoutSec != 15 {
+			t.Errorf("unexpected trapper config: %+v", got.Trapper)
+		}
+	})
+
+	t.Run("env ROS_FLEET_ZABBIX_TOKEN", func(t *testing.T) {
+		t.Setenv("ZABBIX_API_TOKEN", "")
+		t.Setenv("ROS_FLEET_ZABBIX_TOKEN", "env-token-fallback")
+		p := filepath.Join(tempDir, "zbx_env2.json")
+		raw := `{
+			"config_version": 3,
+			"defaults": {"user": "admin", "password": "secret"},
+			"zabbix": {"enabled": true},
+			"routers": [{"name": "r1", "host": "192.168.1.1"}]
+		}`
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m, err := NewManager(p)
+		if err != nil {
+			t.Fatalf("failed to load config: %v", err)
+		}
+		if got := m.Get().Zabbix.APIToken; got != "env-token-fallback" {
+			t.Errorf("APIToken = %q, want %q", got, "env-token-fallback")
+		}
+	})
+
+	// 3. Explicit validation errors
+	invalidCases := []struct {
+		name string
+		json string
+		want string
+	}{
+		{
+			name: "trapper enabled missing server",
+			json: `{"config_version":3,"defaults":{"user":"a","password":"b"},"zabbix":{"enabled":true,"trapper":{"enabled":true,"host":"rf"}},"routers":[{"name":"r1","host":"1.1.1.1"}]}`,
+			want: "zabbix.trapper.server is required",
+		},
+		{
+			name: "negative trapper timeout_sec",
+			json: `{"config_version":3,"defaults":{"user":"a","password":"b"},"zabbix":{"enabled":false,"trapper":{"timeout_sec":-5}},"routers":[{"name":"r1","host":"1.1.1.1"}]}`,
+			want: "zabbix.trapper.timeout_sec must be >= 0",
+		},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(tempDir, strings.ReplaceAll(tc.name, " ", "_")+".json")
+			if err := os.WriteFile(p, []byte(tc.json), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewManager(p)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("expected error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+
+	// 4. Direct Validate() rejects empty host/item_key when trapper enabled
+	directCfg := Config{
+		BinaryBackupDir: "./b",
+		ExportDir:       "./e",
+		Defaults:        DefaultsConfig{User: "u", Password: "p"},
+		Zabbix: ZabbixConfig{
+			Enabled: true,
+			Trapper: ZabbixTrapperConfig{
+				Enabled: true,
+				Server:  "127.0.0.1:10051",
+				Host:    "",
+				ItemKey: "",
+			},
+		},
+		Routers: []RouterConfig{{Name: "r1", Host: "1.1.1.1"}},
+	}
+	err = directCfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "zabbix.trapper.host is required") || !strings.Contains(err.Error(), "zabbix.trapper.item_key is required") {
+		t.Errorf("expected host and item_key validation errors, got: %v", err)
+	}
+}
+
 
 
 

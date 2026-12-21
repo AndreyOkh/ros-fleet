@@ -122,6 +122,8 @@ func main() {
 		slog.String("ssl_cert_file", initialCfg.Web.SSLCertFile),
 		slog.String("ssl_key_file", initialCfg.Web.SSLKeyFile),
 		slog.Bool("git_enabled", initialCfg.Git.Enabled),
+		slog.Bool("zabbix_enabled", initialCfg.Zabbix.Enabled),
+		slog.Bool("zabbix_trapper_enabled", initialCfg.Zabbix.Enabled && initialCfg.Zabbix.Trapper.Enabled),
 		slog.Bool("update_check_enabled", initialCfg.IsUpdateCheckEnabled()),
 	)
 
@@ -145,6 +147,7 @@ func main() {
 	defer cancel()
 
 	fleetRunner := runner.New(cfgMgr, stateMgr, logger)
+	fleetRunner.SetNextRunFunc(sched.NextRun)
 
 	// Mode A: Single execution and exit (-once)
 	if *runOnce {
@@ -174,6 +177,7 @@ func main() {
 	if updateCheckEnabled {
 		checker = updater.NewChecker("AndreyOkh/ros-fleet", v.Version, logger)
 		checker.Start(ctx)
+		fleetRunner.SetUpdateStatusFunc(checker.GetStatus)
 	} else {
 		logger.Info("Automatic update checks are disabled",
 			slog.Bool("flag_no_update_check", *noUpdateCheck || *disableUpdateCheck),

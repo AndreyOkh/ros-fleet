@@ -1,12 +1,18 @@
 package runner
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +20,7 @@ import (
 	"github.com/AndreyOkh/ros-fleet/internal/config"
 	"github.com/AndreyOkh/ros-fleet/internal/notifier"
 	"github.com/AndreyOkh/ros-fleet/internal/state"
+	"github.com/AndreyOkh/ros-fleet/internal/zabbix"
 )
 
 func TestRunnerContextCancellation(t *testing.T) {
@@ -294,4 +301,114 @@ func TestRetrySkipsDisabledRouter(t *testing.T) {
 
 	cancel()
 	<-done
+}
+
+func TestRunnerZabbixTrapperPush(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	var mu sync.Mutex
+	var received []zabbix.MetricsPayload
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			var hdr [13]byte
+			if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+				_ = conn.Close()
+				continue
+			}
+			if !bytes.Equal(hdr[0:5], []byte("ZBXD\x01")) {
+				_ = conn.Close()
+				continue
+			}
+			bodyLen := binary.LittleEndian.Uint64(hdr[5:13])
+			body := make([]byte, bodyLen)
+			if _, err := io.ReadFull(conn, body); err != nil {
+				_ = conn.Close()
+				continue
+			}
+			var req struct {
+				Data []zabbix.TrapperItem `json:"data"`
+			}
+			if err := json.Unmarshal(body, &req); err == nil && len(req.Data) == 1 {
+				var p zabbix.MetricsPayload
+				if err := json.Unmarshal([]byte(req.Data[0].Value), &p); err == nil {
+					mu.Lock()
+					received = append(received, p)
+					mu.Unlock()
+				}
+			}
+			_, _ = conn.Write(zabbix.EncodePacket([]byte(`{"response":"success","info":"processed: 1; failed: 0; total: 1"}`)))
+			_ = conn.Close()
+		}
+	}()
+
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "config.json")
+	statePath := filepath.Join(tempDir, "state.json")
+
+	cfgJSON := fmt.Sprintf(`{
+		"config_version": 3,
+		"binary_backup_dir": %q,
+		"export_dir": %q,
+		"state_file": %q,
+		"concurrency": 1,
+		"timeout_sec": 5,
+		"defaults": {"port": 22, "user": "admin", "password": "pwd"},
+		"zabbix": {
+			"enabled": true,
+			"trapper": {
+				"enabled": true,
+				"server": %q,
+				"host": "ros-fleet-ci",
+				"item_key": "rosfleet.metrics",
+				"timeout_sec": 5
+			}
+		},
+		"routers": [{"name": "R-Zbx", "host": "10.0.0.9"}]
+	}`, filepath.Join(tempDir, "bin"), filepath.Join(tempDir, "exp"), statePath, ln.Addr().String())
+	if err := os.WriteFile(cfgPath, []byte(cfgJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgMgr, err := config.NewManager(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateMgr, err := state.NewManager(statePath, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(cfgMgr, stateMgr, slog.Default())
+	r.backupFn = func(ctx context.Context, eff config.EffectiveRouterConfig, cfg config.Config) notifier.RouterReport {
+		stateMgr.UpdateBackupResult(eff.Name, true, nil, 1234, 5678)
+		return notifier.RouterReport{Name: eff.Name, Host: eff.Host, Success: true, RscSize: 1234, BackupSize: 5678}
+	}
+
+	if _, err := r.Run(context.Background()); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if _, err := r.RunSingle(context.Background(), "R-Zbx"); err != nil {
+		t.Fatalf("RunSingle failed: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(received) != 2 {
+		t.Fatalf("expected 2 trapper pushes (Run + RunSingle), got %d", len(received))
+	}
+	for i, p := range received {
+		if p.Service.BackupRunning != 0 {
+			t.Errorf("push[%d]: Service.BackupRunning = %d, want 0", i, p.Service.BackupRunning)
+		}
+		if len(p.Routers) != 1 || p.Routers[0].Name != "R-Zbx" || p.Routers[0].StatusCode != zabbix.StatusCodeSuccess {
+			t.Errorf("push[%d]: unexpected routers: %+v", i, p.Routers)
+		}
+	}
 }

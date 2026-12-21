@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"crypto/tls"
+	"encoding/json/v2"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -21,6 +23,7 @@ import (
 	"github.com/AndreyOkh/ros-fleet/internal/storage"
 	"github.com/AndreyOkh/ros-fleet/internal/updater"
 	"github.com/AndreyOkh/ros-fleet/internal/version"
+	"github.com/AndreyOkh/ros-fleet/internal/zabbix"
 	"github.com/AndreyOkh/ros-fleet/web"
 )
 
@@ -39,6 +42,7 @@ type Server struct {
 	checker    UpdateChecker
 	logger     *slog.Logger
 	templates  *template.Template
+	startedAt  time.Time
 	appCtx     context.Context
 	cancelApp  context.CancelFunc
 }
@@ -168,6 +172,7 @@ func NewServer(cfgMgr *config.Manager, runner *runner.Runner, stateMgr *state.St
 		checker:   checker,
 		logger:    log,
 		templates: tmpl,
+		startedAt: time.Now(),
 		appCtx:    appCtx,
 		cancelApp: cancelApp,
 	}
@@ -214,11 +219,14 @@ func NewServer(cfgMgr *config.Manager, runner *runner.Runner, stateMgr *state.St
 	mux.HandleFunc("GET /update/modal", s.handleUpdateModal)
 	mux.HandleFunc("POST /notices/dismiss", s.handleDismissNotice)
 
+	// Zabbix monitoring API
+	mux.HandleFunc("GET /api/zabbix/metrics", s.handleZabbixMetrics)
+
 	cfg := cfgMgr.Get()
 	var handler http.Handler = mux
 
 	if cfg.Web.AuthUser != "" && cfg.Web.AuthPassword != "" {
-		handler = basicAuthMiddleware(cfg.Web.AuthUser, cfg.Web.AuthPassword, mux)
+		handler = s.basicAuthMiddleware(cfg.Web.AuthUser, cfg.Web.AuthPassword, mux)
 		log.Info("Basic Auth enabled for web dashboard", slog.String("user", cfg.Web.AuthUser))
 	}
 
@@ -413,6 +421,79 @@ func (s *Server) handleDismissNotice(w http.ResponseWriter, r *http.Request) {
 		s.cfgMgr.ClearMigrationNotice()
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Server) handleZabbixMetrics(w http.ResponseWriter, r *http.Request) {
+	cfg := s.cfgMgr.Get()
+	if !cfg.Zabbix.Enabled {
+		writeJSONError(w, http.StatusNotFound, "zabbix integration is disabled")
+		return
+	}
+
+	if expected := strings.TrimSpace(cfg.Zabbix.APIToken); expected != "" {
+		provided := strings.TrimSpace(r.Header.Get("X-Zabbix-Token"))
+		if provided == "" {
+			authHdr := r.Header.Get("Authorization")
+			if len(authHdr) > 7 && strings.EqualFold(authHdr[:7], "Bearer ") {
+				provided = strings.TrimSpace(authHdr[7:])
+			}
+		}
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+	}
+
+	var gitStatus gitrepo.GitStatus
+	var backupRunning bool
+	var retries map[string]zabbix.RetryInfo
+	if s.runner != nil {
+		gitStatus = s.runner.GitStatus()
+		backupRunning = s.runner.IsRunning()
+		retries = s.runner.RetrySnapshots()
+	}
+
+	var nextRunAt time.Time
+	if s.scheduler != nil {
+		nextRunAt = s.scheduler.NextRun()
+	}
+
+	var updateStatus *updater.CheckResult
+	if s.checker != nil {
+		updateStatus = s.checker.GetStatus()
+	}
+
+	payload := zabbix.BuildMetrics(zabbix.SnapshotInput{
+		Config:        cfg,
+		States:        s.stateMgr.GetAll(),
+		GitStatus:     gitStatus,
+		BackupRunning: backupRunning,
+		Retries:       retries,
+		StartedAt:     s.startedAt,
+		NextRunAt:     nextRunAt,
+		Version:       version.Get(),
+		UpdateStatus:  updateStatus,
+	})
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.logger.Error("Failed to marshal Zabbix metrics", slog.Any("error", err))
+		writeJSONError(w, http.StatusInternalServerError, "failed to encode metrics")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	body, _ := json.Marshal(map[string]string{"error": msg})
+	_, _ = w.Write(body)
 }
 
 func (s *Server) handleGitStatus(w http.ResponseWriter, r *http.Request) {
@@ -830,10 +911,19 @@ func (s *Server) buildSummaryData() SummaryData {
 	}
 }
 
-func basicAuthMiddleware(user, pass string, next http.Handler) http.Handler {
+func (s *Server) basicAuthMiddleware(user, pass string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/zabbix/metrics" && s.cfgMgr != nil {
+			curCfg := s.cfgMgr.Get()
+			if curCfg.Zabbix.Enabled && strings.TrimSpace(curCfg.Zabbix.APIToken) != "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
 		u, p, ok := r.BasicAuth()
-		if !ok || u != user || p != pass {
+		userMatch := subtle.ConstantTimeCompare([]byte(u), []byte(user)) == 1
+		passMatch := subtle.ConstantTimeCompare([]byte(p), []byte(pass)) == 1
+		if !ok || !userMatch || !passMatch {
 			w.Header().Set("WWW-Authenticate", `Basic realm="ros-fleet"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return

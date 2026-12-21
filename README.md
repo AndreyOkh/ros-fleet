@@ -51,6 +51,9 @@
   - Шифрование бэкапа: при заданном пароле `/system backup save name=... password="..."`, при отключенном шифровании используется флаг `dont-encrypt=yes` (RouterOS v7) с фолбэком для старых v6.
 - **Telegram-уведомления:**
   - HTML-отчет с подсчетом успешных/ошибочных бэкапов, объемом данных и детализацией по каждому роутеру.
+- **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые шаблоны):**
+  - Двухрежимный экспорт zero-leak метрик исключительно на стандартной библиотеке Go: `GET /api/zabbix/metrics` (защита по `X-Zabbix-Token` / `Authorization: Bearer` или fallback на Basic Auth) и push по нативному бинарному протоколу Zabbix Sender (`ZBXD\x01`, порт `10051`).
+  - Два готовых YAML-шаблона формата Zabbix 6.0 (совместимы с 6.0 LTS / 6.4 / 7.0 LTS / 7.2+) с автообнаружением устройств (LLD), триггерами, графиками и картами значений в каталоге `zabbix/`.
 
 ---
 
@@ -211,6 +214,17 @@ services:
     "notify_on_success": true,
     "timeout_sec": 15
   },
+  "zabbix": {
+    "enabled": false,
+    "api_token": "",
+    "trapper": {
+      "enabled": false,
+      "server": "127.0.0.1:10051",
+      "host": "ros-fleet",
+      "item_key": "rosfleet.metrics",
+      "timeout_sec": 10
+    }
+  },
   "routers": [
     {
       "enabled": true,
@@ -269,6 +283,13 @@ services:
 | `web.auth_user` | string | `""` | Логин для Basic Auth (если пусто — вход без пароля) |
 | `web.auth_password` | string | `""` | Пароль для Basic Auth |
 | `telegram.enabled` | bool | `false` | Включить отправку отчетов в Telegram |
+| `zabbix.enabled` | bool | `false` | Включить интеграцию с Zabbix (API `GET /api/zabbix/metrics` и опциональный Trapper push) |
+| `zabbix.api_token` | string | `""` | Токен для защиты `/api/zabbix/metrics` (`X-Zabbix-Token` / `Authorization: Bearer`; также через `ZABBIX_API_TOKEN` или `ROS_FLEET_ZABBIX_TOKEN`) |
+| `zabbix.trapper.enabled` | bool | `false` | Включить активную отправку метрик по протоколу Zabbix Sender/Trapper после бэкапов |
+| `zabbix.trapper.server` | string | `""` | Адрес Zabbix Server/Proxy (например, `127.0.0.1:10051`; если порт не указан, используется `10051`) |
+| `zabbix.trapper.host` | string | `"ros-fleet"` | Имя хоста в Zabbix для элемента Trapper |
+| `zabbix.trapper.item_key` | string | `"rosfleet.metrics"` | Ключ мастер-элемента Trapper в Zabbix |
+| `zabbix.trapper.timeout_sec` | int | `10` | Таймаут соединения с Zabbix Trapper в секундах |
 | `routers[].enabled` | bool | `true` | Флаг активности резервного копирования устройства |
 | `routers[].name` | string | — | Уникальное имя устройства |
 | `routers[].host` | string | — | IP-адрес или DNS-имя роутера |
@@ -352,6 +373,73 @@ ros-fleet -config config.json -ssl=false
 ```
 
 При отключенном SSL сервер работает по стандартному протоколу HTTP и выводит в лог URL с префиксом `http://`.
+
+---
+
+## Интеграция с Zabbix
+
+`ros-fleet` поддерживает мониторинг через Zabbix в двух режимах (оба используют единую zero-leak JSON-структуру без паролей, ключей и токенов):
+
+1. **HTTP Agent (Pull, основной режим):** эндпоинт `GET /api/zabbix/metrics` на встроенном веб-сервере.
+2. **Zabbix Trapper / Sender (Push, опциональный режим):** активная отправка метрик по нативному бинарному протоколу `ZBXD\x01` (TCP `10051`) после завершения `Run`, `RunSingle` и повторных попыток (`retry`). Удобно для режима `-once` (cron) и изолированных сетей.
+
+В каталоге `zabbix/` подготовлены два готовых YAML-шаблона формата Zabbix `6.0` (совместимы с Zabbix 6.0 LTS / 6.4 / 7.0 LTS / 7.2+):
+- [template_ros_fleet_http.yaml](zabbix/template_ros_fleet_http.yaml) — шаблон **`ros-fleet MikroTik Backup by HTTP`**
+- [template_ros_fleet_trapper.yaml](zabbix/template_ros_fleet_trapper.yaml) — шаблон **`ros-fleet MikroTik Backup by Trapper`**
+
+### Вариант 1: HTTP Agent + LLD (рекомендуется для режима демона)
+
+1. Включите интеграцию в `config.json`:
+   ```json
+   "zabbix": {
+     "enabled": true,
+     "api_token": "your-random-secret-token"
+   }
+   ```
+   *(Токен также можно передать через переменные окружения `ZABBIX_API_TOKEN` или `ROS_FLEET_ZABBIX_TOKEN`.)*
+
+   **Правила аутентификации `GET /api/zabbix/metrics`:**
+   - Если `zabbix.enabled: false` — возвращается `404 Not Found`.
+   - Если задан `zabbix.api_token` — запрос проверяется по заголовку `X-Zabbix-Token` или `Authorization: Bearer <token>` (при этом обходится Basic Auth веб-дашборда только для этого эндпоинта).
+   - Если `zabbix.api_token` пуст — используется Basic Auth веб-дашборда (если он настроен).
+
+2. В веб-интерфейсе Zabbix откройте **Data collection / Configuration → Templates → Import** и импортируйте [template_ros_fleet_http.yaml](zabbix/template_ros_fleet_http.yaml).
+3. Создайте узел сети (Host) для `ros-fleet`, привяжите шаблон **`ros-fleet MikroTik Backup by HTTP`** и задайте макросы:
+   - `{$ROSFLEET.URL}` — базовый URL без завершающего слэша (например, `https://ros-fleet.local:8080` или `http://127.0.0.1:8080`).
+   - `{$ROSFLEET.TOKEN}` — значение `zabbix.api_token` из `config.json`.
+   - При необходимости скорректируйте `{$ROSFLEET.POLL_INTERVAL}` (`1m`), `{$ROSFLEET.TIMEOUT}` (`10s`), `{$ROSFLEET.BACKUP.MAX_AGE}` (`26h`), `{$ROSFLEET.FAILED.HIGH}` (`3`).
+
+### Вариант 2: Zabbix Trapper / Sender (Push)
+
+Подходит для запуска по cron (`-once`) или когда Zabbix не имеет прямого HTTP-доступа к `ros-fleet`.
+
+1. Включите интеграцию и Trapper в `config.json`:
+   ```json
+   "zabbix": {
+     "enabled": true,
+     "trapper": {
+       "enabled": true,
+       "server": "zabbix.local:10051",
+       "host": "ros-fleet",
+       "item_key": "rosfleet.metrics",
+       "timeout_sec": 10
+     }
+   }
+   ```
+2. Импортируйте [template_ros_fleet_trapper.yaml](zabbix/template_ros_fleet_trapper.yaml) в Zabbix.
+3. Создайте узел сети (Host) с **точным именем**, указанным в `zabbix.trapper.host` (по умолчанию `ros-fleet`), и привяжите шаблон **`ros-fleet MikroTik Backup by Trapper`**.
+
+> [!NOTE]
+> Оба шаблона имеют полностью независимые UUID и могут быть импортированы на один и тот же сервер Zabbix одновременно без конфликтов.
+
+### Основные собираемые метрики и триггеры
+
+- **Сервис:** `up`, `version`, `uptime_sec`, `backup_running`, `pending_retries`, `next_run_at`, `update_available`, `latest_version`.
+- **Сводка (метрики статусов/онлайна считаются только по активным устройствам):** `total_routers`, `enabled_routers`, `disabled_routers`, `online_routers`, `offline_routers`, `success_routers`, `failed_routers`, `running_routers`, `never_run_routers`.
+- **Git:** `enabled`, `ahead`, `needs_push`, `last_commit_at`, `last_push_at`, `has_error`, `last_error`.
+- **Устройства (LLD `rosfleet.routers.discovery`):** `enabled`, `status` (`0` = Never run, `1` = Success, `2` = Running, `3` = Error), `online`, `last_backup_at`, `backup_age`, `rsc_size`, `bin_size`, `model`, `firmware`, `uptime`, `last_error`, `retry_pending`, `retry_attempts`.
+- **Триггеры:** недоступность сервиса (`nodata`), наличие обновления, сбой бэкапов (1+ / `{$ROSFLEET.FAILED.HIGH}`+), ошибки и непушнутые коммиты Git, сбой/устаревание/отсутствие бэкапа по роутеру, offline-статус, смена версии RouterOS и пустые файлы бэкапа.
+- **Графики:** обзор статусов бэкапов (`ros-fleet: Backup Status Overview`) и прототип размеров файлов по каждому роутеру (`Router {#ROUTER.NAME}: Backup File Sizes`).
 
 ---
 

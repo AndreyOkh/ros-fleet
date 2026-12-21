@@ -16,22 +16,28 @@ import (
 	"github.com/AndreyOkh/ros-fleet/internal/notifier"
 	"github.com/AndreyOkh/ros-fleet/internal/state"
 	"github.com/AndreyOkh/ros-fleet/internal/storage"
+	"github.com/AndreyOkh/ros-fleet/internal/updater"
+	"github.com/AndreyOkh/ros-fleet/internal/version"
+	"github.com/AndreyOkh/ros-fleet/internal/zabbix"
 )
 
 // Runner coordinates the backup pipeline, git sync, and state updates.
 type Runner struct {
-	cfgMgr    *config.Manager
-	storage   *storage.Storage
-	notifier  *notifier.TelegramNotifier
-	stateMgr  *state.StateManager
-	gitRepo   *gitrepo.GitRepository
+	cfgMgr                *config.Manager
+	storage               *storage.Storage
+	notifier              *notifier.TelegramNotifier
+	stateMgr              *state.StateManager
+	gitRepo               *gitrepo.GitRepository
 	logger                *slog.Logger
+	startedAt             time.Time
 	mu                    sync.Mutex
 	isRunning             atomic.Bool
 	retryMu               sync.Mutex
 	retryQueue            map[string]*retryEntry
 	retryWakeCh           chan struct{}
 	backupFn              func(ctx context.Context, eff config.EffectiveRouterConfig, cfg config.Config) notifier.RouterReport
+	nextRunFn             func() time.Time
+	updateStatusFn        func() *updater.CheckResult
 	retryIntervalOverride time.Duration // test-only override when > 0
 }
 
@@ -45,11 +51,64 @@ func New(cfgMgr *config.Manager, stateMgr *state.StateManager, logger *slog.Logg
 		stateMgr:    stateMgr,
 		gitRepo:     gitrepo.New(cfg.ExportDir, cfg.Git, logger),
 		logger:      logger.With(slog.String("component", "runner")),
+		startedAt:   time.Now(),
 		retryQueue:  make(map[string]*retryEntry),
 		retryWakeCh: make(chan struct{}, 1),
 	}
 	r.backupFn = r.backupRouter
 	return r
+}
+
+// SetNextRunFunc registers an optional callback returning the next scheduled backup time.
+func (r *Runner) SetNextRunFunc(fn func() time.Time) {
+	r.mu.Lock()
+	r.nextRunFn = fn
+	r.mu.Unlock()
+}
+
+// SetUpdateStatusFunc registers an optional callback returning the latest update check result.
+func (r *Runner) SetUpdateStatusFunc(fn func() *updater.CheckResult) {
+	r.mu.Lock()
+	r.updateStatusFn = fn
+	r.mu.Unlock()
+}
+
+func (r *Runner) pushZabbixMetrics(ctx context.Context, cfg config.Config, backupRunning bool) {
+	if !cfg.Zabbix.Enabled || !cfg.Zabbix.Trapper.Enabled {
+		return
+	}
+
+	r.mu.Lock()
+	nextRunFn := r.nextRunFn
+	updateStatusFn := r.updateStatusFn
+	startedAt := r.startedAt
+	r.mu.Unlock()
+
+	var nextRunAt time.Time
+	if nextRunFn != nil {
+		nextRunAt = nextRunFn()
+	}
+	var updateStatus *updater.CheckResult
+	if updateStatusFn != nil {
+		updateStatus = updateStatusFn()
+	}
+
+	payload := zabbix.BuildMetrics(zabbix.SnapshotInput{
+		Config:        cfg,
+		States:        r.stateMgr.GetAll(),
+		GitStatus:     r.GitStatus(),
+		BackupRunning: backupRunning,
+		Retries:       r.RetrySnapshots(),
+		StartedAt:     startedAt,
+		NextRunAt:     nextRunAt,
+		Version:       version.Get(),
+		UpdateStatus:  updateStatus,
+	})
+
+	sender := zabbix.NewSender(cfg.Zabbix.Trapper, r.logger)
+	if _, err := sender.SendPayload(ctx, payload); err != nil {
+		r.logger.Warn("Failed to push metrics to Zabbix trapper", slog.Any("error", err))
+	}
 }
 
 // IsRunning returns true if a bulk backup run is currently in progress.
@@ -251,6 +310,9 @@ func (r *Runner) Run(ctx context.Context) (notifier.SummaryReport, error) {
 		r.logger.Error("Failed to send Telegram notification", slog.Any("error", notifyErr))
 	}
 
+	// Zabbix trapper push (backupRunning is false since this run is complete)
+	r.pushZabbixMetrics(ctx, cfg, false)
+
 	return summary, nil
 }
 
@@ -280,6 +342,8 @@ func (r *Runner) RunSingle(ctx context.Context, routerName string) (notifier.Rou
 	} else if ctx.Err() == nil {
 		r.scheduleRetry(routerName, cfg)
 	}
+
+	r.pushZabbixMetrics(ctx, cfg, r.IsRunning())
 
 	return report, report.Err
 }

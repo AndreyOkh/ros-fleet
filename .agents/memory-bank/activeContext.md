@@ -2,6 +2,17 @@
 
 ## Current Status & Focus
 - **Последние изменения в проекте:**
+  - **Интеграция с Zabbix (HTTP Agent + Trapper/Sender + готовые YAML-шаблоны, ветка `feat/zabbix-integration`):**
+    - В `internal/config/config.go` добавлены структуры `ZabbixConfig` и `ZabbixTrapperConfig` (`zabbix.enabled`, `zabbix.api_token` с fallback на env `ZABBIX_API_TOKEN`/`ROS_FLEET_ZABBIX_TOKEN`, `zabbix.trapper.{enabled,server,host,item_key,timeout_sec}`). Схема конфигурации сохранена на `CurrentConfigVersion = 3`. Добавлен пример в `config.example.json` (рабочий `config.json` не изменялся).
+    - Создан пакет `internal/zabbix` (только stdlib + внутренние пакеты, без новых внешних зависимостей):
+      - `metrics.go`: zero-leak снимок `MetricsPayload` (без `omitempty`, не-nil отсортированный `routers`, `last_backup_age_sec >= 0`, сводка `SummaryMetrics` по `enabled` устройствам, коды статусов `0..3`).
+      - `sender.go`: нативный бинарный TCP-клиент протокола Zabbix Sender (`ZBXD\x01` + uint64 LE длина + JSON), `NormalizeServerAddr` (порт по умолчанию `10051`), `Send`, `SendPayload`.
+    - В `internal/web/server.go` зарегистрирован эндпоинт `GET /api/zabbix/metrics` (404 при выключенной интеграции, проверка `X-Zabbix-Token` / `Authorization: Bearer` через `subtle.ConstantTimeCompare` с обходом Basic Auth только при включенном Zabbix и заданном токене, иначе fallback на Basic Auth). Basic Auth переведен на `subtle.ConstantTimeCompare`.
+    - В `internal/runner` (`runner.go`, `retry.go`) добавлены `RetrySnapshots()`, `SetNextRunFunc`, `SetUpdateStatusFunc` (без изменения сигнатуры `runner.New`) и отправка метрик в Zabbix Trapper по завершении `Run` (`backupRunning: false`), `RunSingle` и `processDueRetries`.
+    - В `cmd/ros-fleet/main.go` подключены колбэки `SetNextRunFunc` / `SetUpdateStatusFunc` и добавлены поля `zabbix_enabled` / `zabbix_trapper_enabled` в стартовый лог.
+    - В `zabbix/` добавлены два готовых YAML-шаблона формата Zabbix `6.0` с полностью независимыми UUID: `template_ros_fleet_http.yaml` (HTTP Agent + LLD) и `template_ros_fleet_trapper.yaml` (Trapper/Sender + LLD).
+    - Добавлены тесты: `TestConfigZabbixOptions`, `TestBuildMetrics_*`, `TestSender*`, `TestZabbixTemplatesValidAndConsistent`, `TestZabbixMetricsEndpoint`, `TestRunnerZabbixTrapperPush`.
+    - Обновлен `README.md` (раздел «Интеграция с Zabbix»).
   - **Периодический retry резервного копирования роутеров при ошибках (`v2.5.0`):**
     - В `internal/config/config.go` добавлена структура `RetryConfig` (`retry.max_attempts` по умолчанию `5`, `retry.interval_minutes` по умолчанию `60`) с методами `GetMaxAttempts()` и `GetInterval()`, глубоким копированием указателей в `Manager.Get()`, валидацией (`max_attempts >= 0`, `interval_minutes > 0`) и примером в `config.example.json`.
     - В `internal/runner` (`runner.go`, `retry.go`) реализован неблокирующий фоновый цикл `StartRetryLoop(ctx)` и очередь повторов по каждому роутеру: при ошибке в `Run` или `RunSingle` устройство ставится в очередь на повтор через заданный интервал (до `max_attempts` раз или до успешного бэкапа, после чего выполняется `gitrepo.CommitAndPush`). Отключается через `max_attempts: 0`.
